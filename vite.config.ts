@@ -22,7 +22,7 @@ export default defineConfig({
                 namespace: 'https://github.com/ADJazzzz',
                 homepageURL: 'https://github.com/ADJazzzz/BLSPAM',
                 supportURL: 'https://github.com/ADJazzzz/BLSPAM/issues',
-                license: 'MIT',
+                license: 'MITNC',
                 author: 'ADJazz',
                 copyright: '2026, ADJazz (https://github.com/ADJazzzz)',
                 downloadURL:

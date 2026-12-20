@@ -1,5 +1,9 @@
 ## NEXT_VERSION
 
+## [1.8.2](https://github.com/ADJazzzz/BLSPAM/compare/1.8.1...1.8.2) 2026-12-20
+
+- 本次更新没有实质性更新，只更新了相关依赖项及开源许可，下次更新独轮车页面将使用B站新版直播间配色
+
 ## [1.8.1](https://github.com/ADJazzzz/BLSPAM/compare/1.8.0...1.8.1) 2026-11-19
 
 ### 调整
