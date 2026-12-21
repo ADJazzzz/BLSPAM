@@ -19,6 +19,7 @@ import {
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
+import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const biliStore = useBiliStore()
 const moduleStore = useModuleStore()
@@ -80,14 +81,7 @@ const rules = {
         required: true,
         message: '最小为1，且不能小于最小间隔',
         trigger: ['input', 'blur'],
-        validator: () => {
-            if (!moduleStore.moduleConfig.EmotionSpam.randomize) return true
-            return (
-                moduleStore.moduleConfig.EmotionSpam.timeintervalMax !== null &&
-                moduleStore.moduleConfig.EmotionSpam.timeintervalMax >=
-                    moduleStore.moduleConfig.EmotionSpam.timeinterval
-            )
-        }
+        validator: () => isValidTimeIntervalMax(moduleStore.moduleConfig.EmotionSpam)
     },
     timelimit: {
         required: true,
@@ -99,19 +93,15 @@ const rules = {
     }
 }
 const handleStartSpamer = () => {
+    const intervalError = validateIntervalConfig(moduleStore.moduleConfig.EmotionSpam)
     if (currentRoomEmotionMsg.value.length === 0) {
         message.error('没选表情你车什么?')
     } else if (
-        moduleStore.moduleConfig.EmotionSpam.timeinterval === null ||
+        intervalError === 'missing_min' ||
         moduleStore.moduleConfig.EmotionSpam.timelimit === null
     ) {
         message.error('没参数你车什么?')
-    } else if (
-        moduleStore.moduleConfig.EmotionSpam.randomize &&
-        (moduleStore.moduleConfig.EmotionSpam.timeintervalMax === null ||
-            moduleStore.moduleConfig.EmotionSpam.timeintervalMax <
-                moduleStore.moduleConfig.EmotionSpam.timeinterval)
-    ) {
+    } else if (intervalError === 'invalid_max') {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
         uiStore.uiConfig.isShowPanel = false

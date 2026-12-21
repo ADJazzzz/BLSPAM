@@ -1,13 +1,8 @@
 import { useBiliStore } from '@/stores/useBiliStore'
+import type { NotifyResolver } from '@/modules/sendWithFeedback'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import {
-    formatTime,
-    getRandomInterval,
-    sendTextDanmaku,
-    splitAndSliceDanmaku,
-    type NotifyResolver,
-    type TextDanmakuApi
-} from './textDanmakuHelper'
+import { SpamScheduler, resolveIntervalDelay } from './spamScheduler'
+import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
 interface PanelWithMsgs {
     msgs: string[]
@@ -25,8 +20,7 @@ export interface FavoritesSpamerDeps extends BaseModuleDeps {
 class FavoritesSpamer extends BaseModule {
     private favoritesConfig = this.moduleStore.moduleConfig.Favorites
     private textConfig = this.moduleStore.moduleConfig.TextSpam
-    private timeoutId: NodeJS.Timeout | null = null
-    private runGeneration = 0
+    private scheduler = new SpamScheduler()
     private api?: TextDanmakuApi
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
@@ -36,10 +30,6 @@ class FavoritesSpamer extends BaseModule {
         this.api = deps.api
         this.notify = deps.notify
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
-    }
-
-    private get roomId(): number | undefined {
-        return this.getRoomId()
     }
 
     private getEnabledPanelsInOrder(): PanelWithMsgs[] {
@@ -56,17 +46,9 @@ class FavoritesSpamer extends BaseModule {
             }))
     }
 
-    private cleanUP(): void {
-        if (this.timeoutId) {
-            clearTimeout(this.timeoutId)
-            this.timeoutId = null
-        }
-    }
-
     public start(): void {
-        this.cleanUP()
-        const generation = ++this.runGeneration
-        const roomid = this.roomId
+        this.scheduler.stop()
+        const roomid = this.getRoomId()
         if (!roomid) {
             this.moduleStore.runningState.Favorites = false
             return
@@ -81,63 +63,40 @@ class FavoritesSpamer extends BaseModule {
         this.moduleStore.runningState.Favorites = true
         const msgIndices = new Array(enabledPanels.length).fill(0)
         let panelIndex = 0
+        const getPanelDelay = (panel: PanelWithMsgs) =>
+            resolveIntervalDelay(panel.timeinterval, panel.timeintervalMax, panel.randomize)
 
-        const sendNext = async () => {
-            if (generation !== this.runGeneration) return
-            if (!this.moduleStore.runningState.Favorites) {
-                this.cleanUP()
-                return
-            }
-
-            const panel = enabledPanels[panelIndex]
-            if (panel.msgs.length > 0) {
-                const msgIndex = msgIndices[panelIndex]
-                await sendTextDanmaku(
-                    panel.msgs[msgIndex],
-                    roomid,
-                    this.moduleStore.moduleConfig.setting.danmakuDetail.enable,
-                    this.logger,
-                    { api: this.api, notify: this.notify }
-                )
-                if (generation !== this.runGeneration) return
-                if (!this.moduleStore.runningState.Favorites) {
-                    this.cleanUP()
-                    return
+        this.scheduler.start({
+            isActive: () => this.moduleStore.runningState.Favorites,
+            initialDelayMs: getPanelDelay(enabledPanels[0]),
+            task: async () => {
+                const panel = enabledPanels[panelIndex]
+                if (panel.msgs.length > 0) {
+                    const msgIndex = msgIndices[panelIndex]
+                    await sendTextDanmaku(
+                        panel.msgs[msgIndex],
+                        roomid,
+                        this.moduleStore.moduleConfig.setting.danmakuDetail.enable,
+                        this.logger,
+                        { api: this.api, notify: this.notify }
+                    )
+                    msgIndices[panelIndex] = (msgIndex + 1) % panel.msgs.length
                 }
-                msgIndices[panelIndex] = (msgIndex + 1) % panel.msgs.length
-            }
-
-            panelIndex = (panelIndex + 1) % enabledPanels.length
-            const nextPanel = enabledPanels[panelIndex]
-
-            const delayMin = formatTime(nextPanel.timeinterval)
-            const delayMax = formatTime(nextPanel.timeintervalMax)
-            const delay = nextPanel.randomize ? getRandomInterval(delayMin, delayMax) : delayMin
-
-            this.timeoutId = setTimeout(sendNext, delay)
-        }
-
-        const firstPanel = enabledPanels[0]
-        const firstDelayMin = formatTime(firstPanel.timeinterval)
-        const firstDelayMax = formatTime(firstPanel.timeintervalMax)
-        const firstDelay = firstPanel.randomize
-            ? getRandomInterval(firstDelayMin, firstDelayMax)
-            : firstDelayMin
-
-        this.timeoutId = setTimeout(sendNext, firstDelay)
+                panelIndex = (panelIndex + 1) % enabledPanels.length
+            },
+            getDelayMs: () => getPanelDelay(enabledPanels[panelIndex])
+        })
     }
 
     public stop(): void {
-        this.runGeneration++
+        this.scheduler.stop()
         this.moduleStore.runningState.Favorites = false
-        this.cleanUP()
         this.logger.log('收藏夹独轮车已停止')
     }
 
     public async run(): Promise<void> {
-        this.runGeneration++
+        this.scheduler.stop()
         this.moduleStore.runningState.Favorites = false
-        this.cleanUP()
     }
 }
 

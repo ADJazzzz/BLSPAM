@@ -22,6 +22,7 @@ import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { getDanmakuLength } from '@/utils/danmaku'
+import { validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
 const uiStore = useUIStore()
@@ -103,16 +104,7 @@ const handleStartSpamer = () => {
         return
     }
 
-    const panelsWithBadInterval = _.filter(enabledPanels, (p) => {
-        return (
-            p.timeinterval === null ||
-            p.timeinterval === undefined ||
-            (p.randomize &&
-                (p.timeintervalMax === null ||
-                    p.timeintervalMax === undefined ||
-                    p.timeintervalMax < p.timeinterval))
-        )
-    })
+    const panelsWithBadInterval = _.filter(enabledPanels, (p) => validateIntervalConfig(p) !== null)
     if (!_.isEmpty(panelsWithBadInterval)) {
         _.forEach(panelsWithBadInterval, (p) => {
             message.error(`${p.tab || '(未命名)'}的时间间隔设置有误`)

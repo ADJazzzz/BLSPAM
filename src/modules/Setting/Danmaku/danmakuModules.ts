@@ -3,6 +3,7 @@ import { NButton, NIcon, NConfigProvider } from 'naive-ui'
 import type { MessageApi, NotificationApi } from 'naive-ui'
 import { dq } from '@/utils/dom'
 import { biliApi } from '@/modules/biliApi'
+import { sendWithFeedback } from '@/modules/sendWithFeedback'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import { BILI_PALETTE, getBiliThemeConfig } from '@/utils/ui/theme'
 import { useBiliStore } from '@/stores/useBiliStore'
@@ -27,25 +28,19 @@ export interface DanmakuModulesDeps extends BaseModuleDeps {
 class danmakuModules extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.danmakuModules
     private api: Pick<BiliAPIMethods, 'sendMsg'>
-    private notifyOverride?: DanmakuModulesDeps['notify']
+    private notify: () => DanmakuDiscreteAPI
     private getRoomId: () => number | undefined
     private getTheme: () => 'light' | 'dark'
 
-    // 缓存反馈组件，防止重复生成n-config-provider
-    private _discreteAPI: DanmakuDiscreteAPI | null = null
     private get discreteAPI(): DanmakuDiscreteAPI {
-        if (!this._discreteAPI) {
-            this._discreteAPI = this.notifyOverride
-                ? this.notifyOverride()
-                : (useDiscreteAPI(['message', 'notification']) as DanmakuDiscreteAPI)
-        }
-        return this._discreteAPI
+        return this.notify()
     }
 
     constructor(moduleName: string, deps: DanmakuModulesDeps = {}) {
         super(moduleName, deps)
         this.api = deps.api ?? biliApi
-        this.notifyOverride = deps.notify
+        this.notify =
+            deps.notify ?? (() => useDiscreteAPI(['message', 'notification']) as DanmakuDiscreteAPI)
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
         this.getTheme = deps.getTheme ?? (() => useUIStore().uiConfig.theme)
     }
@@ -222,25 +217,18 @@ class danmakuModules extends BaseModule {
 
     private async dmRepeat(msg: string) {
         const roomid = this.getRoomId()
-        if (roomid) {
-            try {
-                const response = await this.api.sendMsg(msg, roomid)
-                const { message, notification } = this.discreteAPI
-                if (response.code === 0) {
-                    this.logger.log(`弹幕 ${msg} 发送成功`, response)
-                    message.success(`弹幕 ${msg} 发送成功`, { duration: 2500 })
-                } else {
-                    this.logger.error(`弹幕 ${msg} 发送失败`, response)
-                    notification.error({
-                        closable: false,
-                        content: `弹幕"${msg}"发送失败: ${response.message}`,
-                        duration: 3000
-                    })
-                }
-            } catch (error) {
-                this.logger.error(`弹幕 ${msg} 发送失败`, error)
+        if (!roomid) return
+        await sendWithFeedback({
+            label: '弹幕',
+            content: msg,
+            send: () => this.api.sendMsg(msg, roomid),
+            showDetail: true,
+            logger: this.logger,
+            notify: () => this.discreteAPI.notification,
+            onSuccess: () => {
+                this.discreteAPI.message.success(`弹幕 ${msg} 发送成功`, { duration: 2500 })
             }
-        }
+        })
     }
 
     private async dmCopy(msg: string) {

@@ -17,6 +17,7 @@ import { useUIStore } from '@/stores/useUIStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { getDanmakuLength } from '@/utils/danmaku'
+import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 
 const uiStore = useUIStore()
@@ -25,6 +26,7 @@ const biliStore = useBiliStore()
 const message = useMessage()
 
 const handleStartSpamer = () => {
+    const intervalError = validateIntervalConfig(moduleStore.moduleConfig.TextSpam)
     if (
         moduleStore.moduleConfig.TextSpam.msg === '' ||
         moduleStore.moduleConfig.TextSpam.msg === null
@@ -32,16 +34,11 @@ const handleStartSpamer = () => {
         message.error('没内容你车什么?')
     } else if (
         moduleStore.moduleConfig.TextSpam.textinterval === null ||
-        moduleStore.moduleConfig.TextSpam.timeinterval === null ||
+        intervalError === 'missing_min' ||
         moduleStore.moduleConfig.TextSpam.timelimit === null
     ) {
         message.error('没参数你车什么?')
-    } else if (
-        moduleStore.moduleConfig.TextSpam.randomize &&
-        (moduleStore.moduleConfig.TextSpam.timeintervalMax === null ||
-            moduleStore.moduleConfig.TextSpam.timeintervalMax <
-                moduleStore.moduleConfig.TextSpam.timeinterval)
-    ) {
+    } else if (intervalError === 'invalid_max') {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
         uiStore.uiConfig.isShowPanel = false
@@ -72,14 +69,7 @@ const rules = {
         required: true,
         message: '最小为1，且不能小于最小间隔',
         trigger: ['input', 'blur'],
-        validator: () => {
-            if (!moduleStore.moduleConfig.TextSpam.randomize) return true
-            return (
-                moduleStore.moduleConfig.TextSpam.timeintervalMax !== null &&
-                moduleStore.moduleConfig.TextSpam.timeintervalMax >=
-                    moduleStore.moduleConfig.TextSpam.timeinterval
-            )
-        }
+        validator: () => isValidTimeIntervalMax(moduleStore.moduleConfig.TextSpam)
     },
     textinterval: {
         required: true,
