@@ -115,7 +115,7 @@ const handleStartSpamer = () => {
     uiStore.uiConfig.isShowPanel = false
     moduleStore.startSpamer('Favorites')
     moduleStore.updateSaveSpamerStatusList(
-        biliStore.BilibiliLive?.ROOMID,
+        biliStore.currentRoomId ?? undefined,
         'Favorites',
         true,
         biliStore.masterInfo?.info?.uname
@@ -123,7 +123,7 @@ const handleStartSpamer = () => {
 }
 const handleStopSpamer = () => {
     moduleStore.stopSpamer('Favorites')
-    moduleStore.updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'Favorites', false)
+    moduleStore.updateSaveSpamerStatusList(biliStore.currentRoomId ?? undefined, 'Favorites', false)
 }
 const handleEnableToggle = (value: boolean, key: number) => {
     const order = moduleStore.moduleConfig.Favorites.enabledOrder

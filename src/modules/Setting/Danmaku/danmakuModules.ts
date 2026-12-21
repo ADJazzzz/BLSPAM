@@ -49,7 +49,7 @@ class danmakuModules extends BaseModule {
         this.api = deps.api ?? biliApi
         this.notify =
             deps.notify ?? (() => useDiscreteAPI(['message', 'notification']) as DanmakuDiscreteAPI)
-        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getTheme = deps.getTheme ?? (() => useUIStore().uiConfig.theme)
         this.menuController = createDanmakuMenuController({
             accentColor: BILI_PALETTE.infoBlue,

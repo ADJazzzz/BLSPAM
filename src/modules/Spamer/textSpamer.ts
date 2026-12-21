@@ -21,7 +21,7 @@ class TextSpamer extends BaseModule {
         super(moduleName, deps)
         this.api = deps.api
         this.notify = deps.notify
-        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
     }
 
     public start(): void {

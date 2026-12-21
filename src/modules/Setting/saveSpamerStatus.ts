@@ -15,7 +15,7 @@ class SaveSpamerStatus extends BaseModule {
 
     constructor(moduleName: string, deps: SaveSpamerStatusDeps = {}) {
         super(moduleName, deps)
-        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.notify = deps.notify ?? (() => useDiscreteAPI(['notification']).notification)
     }
 
