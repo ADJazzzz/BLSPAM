@@ -33,8 +33,14 @@ class EmotionSpamer extends BaseModule {
             return
         }
 
-        this.moduleStore.runningState.EmotionSpam = true
         const emotions = this.config.msgByRoom[String(roomid)] ?? []
+        if (emotions.length === 0) {
+            this.moduleStore.runningState.EmotionSpam = false
+            this.logger.warn('表情独轮车已选表情为空，已跳过启动')
+            return
+        }
+
+        this.moduleStore.runningState.EmotionSpam = true
         const { timeinterval, timeintervalMax, randomize, timelimit } = this.config
         let currentIndex = 0
 

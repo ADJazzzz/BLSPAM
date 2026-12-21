@@ -32,8 +32,14 @@ class TextSpamer extends BaseModule {
             return
         }
 
-        this.moduleStore.runningState.TextSpam = true
         const msgs = splitAndSliceDanmaku(this.textConfig.msg, this.textConfig.textinterval)
+        if (msgs.length === 0) {
+            this.moduleStore.runningState.TextSpam = false
+            this.logger.warn('文字独轮车发送内容为空，已跳过启动')
+            return
+        }
+
+        this.moduleStore.runningState.TextSpam = true
         const { timeinterval, timeintervalMax, randomize, timelimit } = this.textConfig
         let currentIndex = 0
 
