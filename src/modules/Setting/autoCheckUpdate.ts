@@ -14,6 +14,8 @@ export interface AutoCheckUpdateDeps extends BaseModuleDeps {
     openUrl?: (url: string) => void
 }
 
+const UPDATE_REQUEST_TIMEOUT_MS = 10000
+
 class checkUpdate extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.autoCheckUpdate
     private fetchLatestRelease: () => Promise<{ response: GitHubAPI.ReleasesLatest.Response }>
@@ -34,12 +36,27 @@ class checkUpdate extends BaseModule {
             GM_xmlhttpRequest({
                 method: 'GET',
                 url: 'https://api.github.com/repos/ADJazzzz/BLSPAM/releases/latest',
+                timeout: UPDATE_REQUEST_TIMEOUT_MS,
                 onload: (response) => {
                     if (response.status === 200) {
-                        resolve({ response: JSON.parse(response.responseText) })
+                        try {
+                            resolve({ response: JSON.parse(response.responseText) })
+                        } catch (error) {
+                            this.logger.error('解析最新版本信息失败', error)
+                            reject(error)
+                        }
                     } else {
-                        reject(this.logger.error('获取最新版本信息失败', response))
+                        this.logger.error('获取最新版本信息失败', response)
+                        reject(new Error(`获取最新版本信息失败: HTTP ${response.status}`))
                     }
+                },
+                onerror: (error) => {
+                    this.logger.error('获取最新版本信息网络错误', error)
+                    reject(new Error('获取最新版本信息网络错误'))
+                },
+                ontimeout: () => {
+                    this.logger.error('获取最新版本信息超时')
+                    reject(new Error(`获取最新版本信息超时 (${UPDATE_REQUEST_TIMEOUT_MS}ms)`))
                 }
             })
         })

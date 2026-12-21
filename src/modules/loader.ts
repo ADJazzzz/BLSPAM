@@ -59,23 +59,44 @@ function loadDefaultModules(): Promise<void[]> {
     return Promise.all<Promise<void>[]>(promiseArray)
 }
 
-async function loadFunctionModules(): Promise<void> {
-    const entries = Object.entries(functionModules)
-    const restoreEntry = entries.find(([name]) => name === 'Setting_SaveSpamerStatus')
-    const initEntries = entries.filter(([name]) => name !== 'Setting_SaveSpamerStatus')
-
-    // 阶段 1：先完成所有业务模块（包括各 Spamer 控制器）初始化
-    await Promise.all(
-        initEntries.map(([name, ModuleClass]) =>
-            Promise.resolve(getOrCreateModule<BaseModule>(name, ModuleClass).run())
-        )
+async function loadFunctionModules(logger: Logger): Promise<void> {
+    const textSpamer = getOrCreateModule('Spamer_TextSpamer', functionModules.Spamer_TextSpamer)
+    const favoritesSpamer = getOrCreateModule(
+        'Spamer_FavoritesSpamer',
+        functionModules.Spamer_FavoritesSpamer
+    )
+    const emotionSpamer = getOrCreateModule(
+        'Spamer_EmotionSpamer',
+        functionModules.Spamer_EmotionSpamer
+    )
+    const danmakuModules = getOrCreateModule(
+        'Danmaku_DanmakuModules',
+        functionModules.Danmaku_DanmakuModules
+    )
+    const saveSpamerStatus = getOrCreateModule(
+        'Setting_SaveSpamerStatus',
+        functionModules.Setting_SaveSpamerStatus
+    )
+    const autoCheckUpdate = getOrCreateModule(
+        'Setting_AutoCheckUpdate',
+        functionModules.Setting_AutoCheckUpdate
     )
 
-    // 阶段 2：控制器就绪后显式执行状态恢复，避免依赖定时器赌时序
-    if (restoreEntry) {
-        const [name, ModuleClass] = restoreEntry
-        await getOrCreateModule<BaseModule>(name, ModuleClass).run()
-    }
+    // 阶段 1：初始化本地交互与各 Spamer 控制器（不等待外部网络请求）
+    await Promise.all([
+        Promise.resolve(textSpamer.run()),
+        Promise.resolve(favoritesSpamer.run()),
+        Promise.resolve(emotionSpamer.run()),
+        Promise.resolve(danmakuModules.run())
+    ])
+
+    // 阶段 2：控制器就绪后立即执行状态恢复
+    await saveSpamerStatus.run()
+
+    // 阶段 3：以非阻塞、错误隔离的方式触发后台更新检测
+    void Promise.resolve(autoCheckUpdate.run()).catch((error) => {
+        logger.warn('自动检测更新失败', error)
+    })
 }
 
 export async function loadModules(): Promise<void> {
@@ -106,7 +127,7 @@ export async function loadModules(): Promise<void> {
 
     if (errorCount <= maxRetries) {
         try {
-            await loadFunctionModules()
+            await loadFunctionModules(logger)
         } catch (error) {
             logger.error('加载模块出错', error)
         }
