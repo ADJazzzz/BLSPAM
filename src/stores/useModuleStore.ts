@@ -4,60 +4,40 @@ import _ from 'lodash'
 import mitt from 'mitt'
 import { modulesConfig, moduleEmitter } from '@/types'
 import Storage from '@/utils/storage'
-import * as defaultModules from '@/modules/default'
-import * as functionModules from '@/modules'
-import Logger from '@/utils/logger'
 
 export const useModuleStore = defineStore('modules', () => {
     const moduleConfig: modulesConfig = reactive(Storage.getModuleConfig())
     const emitter = mitt<moduleEmitter>()
 
-    function loadDefaultModules(): Promise<void[]> {
-        const promiseArray: Promise<void>[] = []
-        for (const [name, module] of Object.entries(defaultModules)) {
-            promiseArray.push(new module(name).run())
-        }
-        return Promise.all<Promise<void>[]>(promiseArray)
-    }
+    const updateSaveSpamerStatusList = (
+        roomId: number | undefined,
+        moduleName: string,
+        enabled: boolean,
+        uname?: string
+    ) => {
+        if (!roomId) return
+        const list = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
+        const index = list.findIndex((item) => item.roomid === roomId)
 
-    function loadFunctionModules(): Promise<void[]> {
-        const promiseArray: Promise<void>[] = []
-        for (const [name, module] of Object.entries(functionModules)) {
-            promiseArray.push(new module(name).run())
-        }
-        return Promise.all<Promise<void>[]>(promiseArray)
-    }
-
-    async function loadModules(): Promise<void> {
-        const logger = new Logger('LoadModules')
-        let errorCount = 0
-        let retryCount = 0
-        const maxRetries = 2
-        const retryDelay = 2000
-
-        while (retryCount <= maxRetries) {
-            try {
-                await loadDefaultModules()
-                break
-            } catch (error) {
-                logger.warn(`重试次数: ${retryCount + 1}`, error)
-                errorCount++
-                retryCount++
-                if (retryCount <= maxRetries) {
-                    await new Promise((resolve) => setTimeout(resolve, retryDelay))
-                } else {
-                    logger.error('达到最大重试次数，终止运行')
-                    break
-                }
+        if (enabled) {
+            if (index === -1) {
+                list.push({ uname: uname ?? '未知主播', roomid: roomId, modules: [moduleName] })
+                return
             }
+            const entry = list[index]
+            if (!entry.modules.includes(moduleName)) {
+                list[index] = { ...entry, modules: [...entry.modules, moduleName] }
+            }
+            return
         }
 
-        if (errorCount <= maxRetries) {
-            try {
-                await loadFunctionModules()
-            } catch (error) {
-                logger.error('加载模块出错', error)
-            }
+        if (index === -1) return
+        const entry = list[index]
+        const next = entry.modules.filter((m) => m !== moduleName)
+        if (next.length === 0) {
+            list.splice(index, 1)
+        } else {
+            list[index] = { ...entry, modules: next }
         }
     }
 
@@ -69,5 +49,5 @@ export const useModuleStore = defineStore('modules', () => {
         )
     )
 
-    return { moduleConfig, loadModules, emitter }
+    return { moduleConfig, emitter, updateSaveSpamerStatusList }
 })

@@ -16,7 +16,6 @@ import {
 import { useUIStore } from '@/stores/useUIStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { updateSaveSpamerStatusList } from '@/utils/ui'
 import { getDanmakuLength } from '@/utils/danmaku'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 import stop from '@/modules/Spamer/textSpamer'
@@ -52,7 +51,7 @@ const handleStartSpamer = () => {
         moduleStore.emitter.emit('TextSpam', {
             module: 'TextSpam'
         })
-        updateSaveSpamerStatusList(
+        moduleStore.updateSaveSpamerStatusList(
             biliStore.BilibiliLive?.ROOMID,
             'TextSpam',
             true,
@@ -62,7 +61,7 @@ const handleStartSpamer = () => {
 }
 const handleStopSpamer = () => {
     tStop.stop('text')
-    updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'TextSpam', false)
+    moduleStore.updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'TextSpam', false)
 }
 
 const rules = {

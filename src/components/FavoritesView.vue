@@ -21,7 +21,6 @@ import _ from 'lodash'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { updateSaveSpamerStatusList } from '@/utils/ui'
 import { getDanmakuLength } from '@/utils/danmaku'
 import stop from '@/modules/Spamer/textSpamer'
 
@@ -126,7 +125,7 @@ const handleStartSpamer = () => {
     uiStore.uiConfig.isShowPanel = false
     moduleStore.moduleConfig.Favorites.enable = true
     moduleStore.emitter.emit('Favorites', { module: 'Favorites' })
-    updateSaveSpamerStatusList(
+    moduleStore.updateSaveSpamerStatusList(
         biliStore.BilibiliLive?.ROOMID,
         'Favorites',
         true,
@@ -135,7 +134,7 @@ const handleStartSpamer = () => {
 }
 const handleStopSpamer = () => {
     favStop.stop('favorites')
-    updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'Favorites', false)
+    moduleStore.updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'Favorites', false)
 }
 const handleEnableToggle = (value: boolean, key: number) => {
     const order = moduleStore.moduleConfig.Favorites.enabledOrder
