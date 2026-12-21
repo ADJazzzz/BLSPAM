@@ -1,26 +1,53 @@
 import { h, render, Fragment } from 'vue'
 import { NButton, NIcon, NConfigProvider } from 'naive-ui'
+import type { MessageApi, NotificationApi } from 'naive-ui'
 import { dq } from '@/utils/dom'
-import { BILIAPI } from '@/utils/bili'
-import { useDiscreteAPI } from '@/utils/ui'
+import { biliApi } from '@/modules/biliApi'
+import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import { BILI_PALETTE, getBiliThemeConfig } from '@/utils/ui/theme'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useUIStore } from '@/stores/useUIStore'
+import type { BiliAPIMethods } from '@/types'
 import PlusIcon from './assets/PlusIcon.svg?component'
 import CopyIcon from './assets/CopyIcon.svg?component'
-import BaseModule from '@/modules/BaseModule'
+import BaseModule, { type BaseModuleDeps } from '@/modules/BaseModule'
+
+export interface DanmakuDiscreteAPI {
+    message: Pick<MessageApi, 'error' | 'success'>
+    notification: Pick<NotificationApi, 'error'>
+}
+
+export interface DanmakuModulesDeps extends BaseModuleDeps {
+    api?: Pick<BiliAPIMethods, 'sendMsg'>
+    notify?: () => DanmakuDiscreteAPI
+    getRoomId?: () => number | undefined
+    getTheme?: () => 'light' | 'dark'
+}
 
 class danmakuModules extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.danmakuModules
+    private api: Pick<BiliAPIMethods, 'sendMsg'>
+    private notifyOverride?: DanmakuModulesDeps['notify']
+    private getRoomId: () => number | undefined
+    private getTheme: () => 'light' | 'dark'
 
     // 缓存反馈组件，防止重复生成n-config-provider
-    private _discreteAPI: ReturnType<typeof useDiscreteAPI<['message', 'notification']>> | null =
-        null
-    private get discreteAPI() {
+    private _discreteAPI: DanmakuDiscreteAPI | null = null
+    private get discreteAPI(): DanmakuDiscreteAPI {
         if (!this._discreteAPI) {
-            this._discreteAPI = useDiscreteAPI(['message', 'notification'])
+            this._discreteAPI = this.notifyOverride
+                ? this.notifyOverride()
+                : (useDiscreteAPI(['message', 'notification']) as DanmakuDiscreteAPI)
         }
         return this._discreteAPI
+    }
+
+    constructor(moduleName: string, deps: DanmakuModulesDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api ?? biliApi
+        this.notifyOverride = deps.notify
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+        this.getTheme = deps.getTheme ?? (() => useUIStore().uiConfig.theme)
     }
 
     private async dmOB() {
@@ -87,7 +114,7 @@ class danmakuModules extends BaseModule {
         btnContainer.style.cssText = 'display: inline-block; vertical-align: middle;'
         msgEle.after(btnContainer)
 
-        const { theme, themeOverrides } = getBiliThemeConfig(useUIStore().uiConfig.theme)
+        const { theme, themeOverrides } = getBiliThemeConfig(this.getTheme())
         render(
             h(
                 NConfigProvider,
@@ -194,10 +221,10 @@ class danmakuModules extends BaseModule {
     }
 
     private async dmRepeat(msg: string) {
-        const roomid = useBiliStore().BilibiliLive?.ROOMID
+        const roomid = this.getRoomId()
         if (roomid) {
             try {
-                const response = await BILIAPI.sendMsg(msg, roomid)
+                const response = await this.api.sendMsg(msg, roomid)
                 const { message, notification } = this.discreteAPI
                 if (response.code === 0) {
                     this.logger.log(`弹幕 ${msg} 发送成功`, response)

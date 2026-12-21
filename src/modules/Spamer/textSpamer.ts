@@ -1,20 +1,38 @@
 import { useBiliStore } from '@/stores/useBiliStore'
-import BaseModule from '../BaseModule'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import {
     formatTime,
     getRandomInterval,
     sendTextDanmaku,
-    splitAndSliceDanmaku
+    splitAndSliceDanmaku,
+    type NotifyResolver,
+    type TextDanmakuApi
 } from './textDanmakuHelper'
+
+export interface TextSpamerDeps extends BaseModuleDeps {
+    api?: TextDanmakuApi
+    notify?: NotifyResolver
+    getRoomId?: () => number | undefined
+}
 
 class TextSpamer extends BaseModule {
     private textConfig = this.moduleStore.moduleConfig.TextSpam
     private timeoutId: NodeJS.Timeout | null = null
     private timeLimitId: NodeJS.Timeout | null = null
     private runGeneration = 0
+    private api?: TextDanmakuApi
+    private notify?: NotifyResolver
+    private getRoomId: () => number | undefined
+
+    constructor(moduleName: string, deps: TextSpamerDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api
+        this.notify = deps.notify
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+    }
 
     private get roomId(): number | undefined {
-        return useBiliStore().BilibiliLive?.ROOMID
+        return this.getRoomId()
     }
 
     private cleanUP(): void {
@@ -48,7 +66,8 @@ class TextSpamer extends BaseModule {
                 msgs[currentIndex],
                 roomid,
                 this.moduleStore.moduleConfig.setting.danmakuDetail.enable,
-                this.logger
+                this.logger,
+                { api: this.api, notify: this.notify }
             )
             if (generation !== this.runGeneration) return
             if (!this.moduleStore.runningState.TextSpam) {

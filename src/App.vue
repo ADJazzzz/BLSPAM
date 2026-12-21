@@ -23,7 +23,7 @@ import PanelMenu from './components/PanelMenu.vue'
 import PanelContent from './components/PanelContent.vue'
 import Logger from './utils/logger'
 import { GM_addStyle } from '$'
-import { formatRoomInfoText, getRoomStatusText } from './utils/ui'
+import { formatRoomInfoText, getRoomStatusText } from './utils/ui/roomInfoFormat'
 import { BILI_PALETTE, getBiliThemeConfig } from './utils/ui/theme'
 
 const logger = new Logger('App')

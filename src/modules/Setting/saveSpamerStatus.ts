@@ -1,14 +1,27 @@
+import type { NotificationApi } from 'naive-ui'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { useDiscreteAPI } from '@/utils/ui'
-import BaseModule from '../BaseModule'
+import { useDiscreteAPI } from '@/utils/ui/discreteApi'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+
+export interface SaveSpamerStatusDeps extends BaseModuleDeps {
+    getRoomId?: () => number | undefined
+    notify?: () => Pick<NotificationApi, 'create'>
+}
 
 class SaveSpamerStatus extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.saveSpamerStatus
+    private getRoomId: () => number | undefined
+    private notify: () => Pick<NotificationApi, 'create'>
+
+    constructor(moduleName: string, deps: SaveSpamerStatusDeps = {}) {
+        super(moduleName, deps)
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+        this.notify = deps.notify ?? (() => useDiscreteAPI(['notification']).notification)
+    }
 
     public async run() {
         if (this.config.enable) {
-            const biliStore = useBiliStore()
-            const currentRoomId = biliStore.BilibiliLive?.ROOMID
+            const currentRoomId = this.getRoomId()
 
             if (!currentRoomId) {
                 this.logger.log('未检测到房间ID，跳过恢复')
@@ -44,7 +57,7 @@ class SaveSpamerStatus extends BaseModule {
                     this.moduleStore.startSpamer(module)
                 }
 
-                const { notification } = useDiscreteAPI(['notification'])
+                const notification = this.notify()
                 notification.create({
                     content: `将在「${uname}」的直播间恢复独轮车状态，如需关闭请到控制面板关闭并刷新网页`,
                     closable: false,

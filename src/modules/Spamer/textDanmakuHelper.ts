@@ -1,7 +1,20 @@
-import { BILIAPI } from '@/utils/bili'
-import { useDiscreteAPI } from '@/utils/ui'
+import { biliApi } from '@/modules/biliApi'
+import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import { sliceDanmaku } from '@/utils/danmaku'
+import type { BiliAPIMethods } from '@/types'
 import type Logger from '@/utils/logger'
+
+export interface NotificationClient {
+    error: (options: { closable?: boolean; content: string; duration?: number }) => void
+}
+
+export type TextDanmakuApi = Pick<BiliAPIMethods, 'sendMsg'>
+export type NotifyResolver = (showDetail: boolean) => NotificationClient
+
+export interface SendTextDanmakuOptions {
+    api?: TextDanmakuApi
+    notify?: NotifyResolver
+}
 
 export function formatTime(seconds: number): number {
     return seconds * 1000
@@ -25,11 +38,16 @@ export async function sendTextDanmaku(
     message: string,
     roomid: number,
     showDetail: boolean,
-    logger: Logger
+    logger: Logger,
+    options: SendTextDanmakuOptions = {}
 ): Promise<boolean> {
+    const api = options.api ?? biliApi
+    const resolveNotify =
+        options.notify ??
+        ((detail: boolean) => useDiscreteAPI(['notification'], !detail).notification)
     try {
-        const response = await BILIAPI.sendMsg(message, roomid)
-        const { notification } = useDiscreteAPI(['notification'], !showDetail)
+        const response = await api.sendMsg(message, roomid)
+        const notification = resolveNotify(showDetail)
 
         if (response.code === 0) {
             logger.log(`弹幕 ${message} 发送成功`, response)

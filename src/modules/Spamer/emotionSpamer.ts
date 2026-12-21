@@ -1,13 +1,33 @@
-import { BILIAPI } from '@/utils/bili'
-import { useDiscreteAPI } from '@/utils/ui'
+import { biliApi } from '@/modules/biliApi'
+import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import { useBiliStore } from '@/stores/useBiliStore'
-import BaseModule from '../BaseModule'
+import type { BiliAPIMethods } from '@/types'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+import type { NotifyResolver } from './textDanmakuHelper'
+
+export interface EmotionSpamerDeps extends BaseModuleDeps {
+    api?: Pick<BiliAPIMethods, 'sendEmotion'>
+    notify?: NotifyResolver
+    getRoomId?: () => number | undefined
+}
 
 class EmotionSpamer extends BaseModule {
     config = this.moduleStore.moduleConfig.EmotionSpam
     private timeoutId: NodeJS.Timeout | null = null
     private timeLimitId: NodeJS.Timeout | null = null
     private runGeneration = 0
+    private api: Pick<BiliAPIMethods, 'sendEmotion'>
+    private notify: NotifyResolver
+    private getRoomId: () => number | undefined
+
+    constructor(moduleName: string, deps: EmotionSpamerDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api ?? biliApi
+        this.notify =
+            deps.notify ??
+            ((showDetail) => useDiscreteAPI(['notification'], !showDetail).notification)
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+    }
 
     private formatTime(time: number): number {
         return time * 1000
@@ -44,10 +64,9 @@ class EmotionSpamer extends BaseModule {
 
         const sendEmotion = async (emotion: string) => {
             try {
-                const response = await BILIAPI.sendEmotion(emotion, roomid)
-                const { notification } = useDiscreteAPI(
-                    ['notification'],
-                    !this.moduleStore.moduleConfig.setting.danmakuDetail.enable
+                const response = await this.api.sendEmotion(emotion, roomid)
+                const notification = this.notify(
+                    this.moduleStore.moduleConfig.setting.danmakuDetail.enable
                 )
                 if (response.code === 0) {
                     this.logger.log(`表情 ${emotion} 发送成功`, response)
@@ -102,7 +121,7 @@ class EmotionSpamer extends BaseModule {
     public start(): void {
         this.cleanUP()
         const generation = ++this.runGeneration
-        const roomid = useBiliStore().BilibiliLive?.ROOMID
+        const roomid = this.getRoomId()
         if (!roomid) {
             this.moduleStore.runningState.EmotionSpam = false
             return

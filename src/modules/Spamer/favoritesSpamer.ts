@@ -1,10 +1,12 @@
 import { useBiliStore } from '@/stores/useBiliStore'
-import BaseModule from '../BaseModule'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import {
     formatTime,
     getRandomInterval,
     sendTextDanmaku,
-    splitAndSliceDanmaku
+    splitAndSliceDanmaku,
+    type NotifyResolver,
+    type TextDanmakuApi
 } from './textDanmakuHelper'
 
 interface PanelWithMsgs {
@@ -14,14 +16,30 @@ interface PanelWithMsgs {
     randomize: boolean
 }
 
+export interface FavoritesSpamerDeps extends BaseModuleDeps {
+    api?: TextDanmakuApi
+    notify?: NotifyResolver
+    getRoomId?: () => number | undefined
+}
+
 class FavoritesSpamer extends BaseModule {
     private favoritesConfig = this.moduleStore.moduleConfig.Favorites
     private textConfig = this.moduleStore.moduleConfig.TextSpam
     private timeoutId: NodeJS.Timeout | null = null
     private runGeneration = 0
+    private api?: TextDanmakuApi
+    private notify?: NotifyResolver
+    private getRoomId: () => number | undefined
+
+    constructor(moduleName: string, deps: FavoritesSpamerDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api
+        this.notify = deps.notify
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().BilibiliLive?.ROOMID)
+    }
 
     private get roomId(): number | undefined {
-        return useBiliStore().BilibiliLive?.ROOMID
+        return this.getRoomId()
     }
 
     private getEnabledPanelsInOrder(): PanelWithMsgs[] {
@@ -78,7 +96,8 @@ class FavoritesSpamer extends BaseModule {
                     panel.msgs[msgIndex],
                     roomid,
                     this.moduleStore.moduleConfig.setting.danmakuDetail.enable,
-                    this.logger
+                    this.logger,
+                    { api: this.api, notify: this.notify }
                 )
                 if (generation !== this.runGeneration) return
                 if (!this.moduleStore.runningState.Favorites) {
