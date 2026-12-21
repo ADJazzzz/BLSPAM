@@ -1,15 +1,19 @@
 import { defineStore } from 'pinia'
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import _ from 'lodash'
-import { uiConfig, menuIndex } from '@/types'
+import { uiConfig, menuIndex, roomInfoItem } from '@/types'
 import Storage from '@/utils/storage'
-import { GM_addValueChangeListener } from '$'
 
 export const useUIStore = defineStore('ui', () => {
     const uiConfig: uiConfig = reactive(Storage.getUiConfig())
+    const roomInfo = ref<roomInfoItem[]>([])
 
     const updateMenuValue = (key: menuIndex) => {
         uiConfig.activeMenuIndex = key
+    }
+
+    const setRoomInfo = (items: roomInfoItem[]) => {
+        roomInfo.value = items
     }
 
     let themeObserver: MutationObserver | null = null
@@ -31,28 +35,10 @@ export const useUIStore = defineStore('ui', () => {
         })
     }
 
-    const applyRoomInfo = (roomInfo: any) => {
-        uiConfig.roomInfo = Storage.cleanRoomInfo(roomInfo)
-    }
-    const multiSync = () => {
-        if (typeof GM_addValueChangeListener === 'function') {
-            GM_addValueChangeListener('ui', (_key, _oldValue, newValue, remote) => {
-                if (!remote) return
-                applyRoomInfo(newValue?.roomInfo)
-            })
-        }
-    }
-
     watch(
         uiConfig,
-        _.debounce((newUiConfig: uiConfig) => {
-            const latestUiConfig = Storage.getUiConfig()
-            Storage.setUiConfig({
-                ...newUiConfig,
-                roomInfo: latestUiConfig.roomInfo
-            })
-        }, 350)
+        _.debounce((newUiConfig: uiConfig) => Storage.setUiConfig(newUiConfig), 350)
     )
 
-    return { uiConfig, updateMenuValue, startThemeSync, multiSync }
+    return { uiConfig, roomInfo, setRoomInfo, updateMenuValue, startThemeSync }
 })

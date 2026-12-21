@@ -1,24 +1,62 @@
 import { NButton } from 'naive-ui'
+import type { NotificationApi } from 'naive-ui'
 import { h } from 'vue'
 import { GM_xmlhttpRequest, GM_info, unsafeWindow } from '$'
 import { GitHubAPI } from '@/types'
-import BaseModule from '../BaseModule'
-import { useDiscreteAPI } from '@/utils/ui'
+import type { UpdateCheckType } from '@/stores/useModuleStore'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+import { useDiscreteAPI } from '@/utils/ui/discreteApi'
+
+export interface AutoCheckUpdateDeps extends BaseModuleDeps {
+    fetchLatestRelease?: () => Promise<{ response: GitHubAPI.ReleasesLatest.Response }>
+    getCurrentVersion?: () => string
+    notify?: () => Pick<NotificationApi, 'create' | 'destroyAll'>
+    openUrl?: (url: string) => void
+}
+
+const UPDATE_REQUEST_TIMEOUT_MS = 10000
 
 class checkUpdate extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.autoCheckUpdate
+    private fetchLatestRelease: () => Promise<{ response: GitHubAPI.ReleasesLatest.Response }>
+    private readCurrentVersion: () => string
+    private notify: () => Pick<NotificationApi, 'create' | 'destroyAll'>
+    private openUrl: (url: string) => void
+
+    constructor(moduleName: string, deps: AutoCheckUpdateDeps = {}) {
+        super(moduleName, deps)
+        this.fetchLatestRelease = deps.fetchLatestRelease ?? (() => this.getLatestVersionRes())
+        this.readCurrentVersion = deps.getCurrentVersion ?? (() => this.getCurrentVersion())
+        this.notify = deps.notify ?? (() => useDiscreteAPI(['notification']).notification)
+        this.openUrl = deps.openUrl ?? ((url: string) => unsafeWindow.open(url))
+    }
 
     private async getLatestVersionRes(): Promise<{ response: GitHubAPI.ReleasesLatest.Response }> {
         return new Promise((resolve, reject) => {
             GM_xmlhttpRequest({
                 method: 'GET',
                 url: 'https://api.github.com/repos/ADJazzzz/BLSPAM/releases/latest',
+                timeout: UPDATE_REQUEST_TIMEOUT_MS,
                 onload: (response) => {
                     if (response.status === 200) {
-                        resolve({ response: JSON.parse(response.responseText) })
+                        try {
+                            resolve({ response: JSON.parse(response.responseText) })
+                        } catch (error) {
+                            this.logger.error('解析最新版本信息失败', error)
+                            reject(error)
+                        }
                     } else {
-                        reject(this.logger.error('获取最新版本信息失败', response))
+                        this.logger.error('获取最新版本信息失败', response)
+                        reject(new Error(`获取最新版本信息失败: HTTP ${response.status}`))
                     }
+                },
+                onerror: (error) => {
+                    this.logger.error('获取最新版本信息网络错误', error)
+                    reject(new Error('获取最新版本信息网络错误'))
+                },
+                ontimeout: () => {
+                    this.logger.error('获取最新版本信息超时')
+                    reject(new Error(`获取最新版本信息超时 (${UPDATE_REQUEST_TIMEOUT_MS}ms)`))
                 }
             })
         })
@@ -44,13 +82,13 @@ class checkUpdate extends BaseModule {
         return 0
     }
 
-    public async CheckUpdate(updateType: string) {
-        const currentVersion = this.getCurrentVersion()
-        const getGitHubAPI: GitHubAPI.ReleasesLatest.Response = (await this.getLatestVersionRes())
+    public async CheckUpdate(updateType: UpdateCheckType) {
+        const currentVersion = this.readCurrentVersion()
+        const getGitHubAPI: GitHubAPI.ReleasesLatest.Response = (await this.fetchLatestRelease())
             .response
 
         const compareRes = this.compareVersion(currentVersion, getGitHubAPI.tag_name)
-        const { notification } = useDiscreteAPI(['notification'])
+        const notification = this.notify()
 
         if (compareRes === 0) {
             this.logger.log('当前已是最新的版本')
@@ -73,7 +111,7 @@ class checkUpdate extends BaseModule {
                             type: 'info',
                             style: 'margin-right: 10px',
                             onClick: () =>
-                                unsafeWindow.open(
+                                this.openUrl(
                                     'https://github.com/ADJazzzz/BLSPAM/blob/main/CHANGELOG.md'
                                 )
                         },
@@ -85,8 +123,7 @@ class checkUpdate extends BaseModule {
                             text: true,
                             type: 'primary',
                             style: 'margin-right: 10px',
-                            onClick: () =>
-                                unsafeWindow.open(getGitHubAPI.assets[0].browser_download_url)
+                            onClick: () => this.openUrl(getGitHubAPI.assets[0].browser_download_url)
                         },
                         {
                             default: () => '安装'

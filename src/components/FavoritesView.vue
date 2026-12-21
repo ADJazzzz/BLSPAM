@@ -21,16 +21,14 @@ import _ from 'lodash'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { updateSaveSpamerStatusList } from '@/utils/ui'
 import { getDanmakuLength } from '@/utils/danmaku'
-import stop from '@/modules/Spamer/textSpamer'
+import { validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
 const uiStore = useUIStore()
 const biliStore = useBiliStore()
 const message = useMessage()
 const dialog = useDialog()
-const favStop = new stop('StopFavoritesSpamer')
 
 const handleTabsValueUpdate = (value: number) => {
     moduleStore.moduleConfig.Favorites.favoritesTabsValue = value
@@ -39,7 +37,7 @@ const closeDisable = computed(() => {
     return moduleStore.moduleConfig.Favorites.favoritesTabPanels.length > 1
 })
 const handleTabsAdd = () => {
-    if (moduleStore.moduleConfig.Favorites.enable) {
+    if (moduleStore.runningState.Favorites) {
         message.error('停车后才能添加')
     } else {
         const newKey =
@@ -66,7 +64,7 @@ const handleTabsAdd = () => {
     }
 }
 const handleTabsClose = (name: number) => {
-    if (moduleStore.moduleConfig.Favorites.enable) {
+    if (moduleStore.runningState.Favorites) {
         message.error('停车后才能删除')
     } else {
         dialog.warning({
@@ -106,16 +104,7 @@ const handleStartSpamer = () => {
         return
     }
 
-    const panelsWithBadInterval = _.filter(enabledPanels, (p) => {
-        return (
-            p.timeinterval === null ||
-            p.timeinterval === undefined ||
-            (p.randomize &&
-                (p.timeintervalMax === null ||
-                    p.timeintervalMax === undefined ||
-                    p.timeintervalMax < p.timeinterval))
-        )
-    })
+    const panelsWithBadInterval = _.filter(enabledPanels, (p) => validateIntervalConfig(p) !== null)
     if (!_.isEmpty(panelsWithBadInterval)) {
         _.forEach(panelsWithBadInterval, (p) => {
             message.error(`${p.tab || '(未命名)'}的时间间隔设置有误`)
@@ -124,18 +113,17 @@ const handleStartSpamer = () => {
     }
 
     uiStore.uiConfig.isShowPanel = false
-    moduleStore.moduleConfig.Favorites.enable = true
-    moduleStore.emitter.emit('Favorites', { module: 'Favorites' })
-    updateSaveSpamerStatusList(
-        biliStore.BilibiliLive?.ROOMID,
+    moduleStore.startSpamer('Favorites')
+    moduleStore.updateSaveSpamerStatusList(
+        biliStore.currentRoomId ?? undefined,
         'Favorites',
         true,
         biliStore.masterInfo?.info?.uname
     )
 }
 const handleStopSpamer = () => {
-    favStop.stop('favorites')
-    updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'Favorites', false)
+    moduleStore.stopSpamer('Favorites')
+    moduleStore.updateSaveSpamerStatusList(biliStore.currentRoomId ?? undefined, 'Favorites', false)
 }
 const handleEnableToggle = (value: boolean, key: number) => {
     const order = moduleStore.moduleConfig.Favorites.enabledOrder
@@ -185,7 +173,7 @@ const handleSendToText = () => {
 </script>
 
 <template>
-    <n-form :disabled="moduleStore.moduleConfig.Favorites.enable">
+    <n-form :disabled="moduleStore.runningState.Favorites">
         <n-page-header
             subtitle="收藏夹：这是一个收藏夹，当然你也可以车收藏夹😊"
             style="margin-bottom: 10px"
@@ -346,11 +334,7 @@ const handleSendToText = () => {
                 </n-tab-pane>
             </n-tabs>
         </n-form-item>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="!moduleStore.moduleConfig.Favorites.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.Favorites">
             <n-button round type="info" @click="handleSendToText">发送到文字独轮车</n-button>
             <n-button round type="warning" :focusable="false" @click="handleClearAllSequence"
                 >清除序列</n-button
@@ -358,11 +342,7 @@ const handleSendToText = () => {
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
         </n-flex>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="moduleStore.moduleConfig.Favorites.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.Favorites">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="error" @click="handleStopSpamer">停车</n-button>
         </n-flex>

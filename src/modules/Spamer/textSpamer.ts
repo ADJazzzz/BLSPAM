@@ -1,219 +1,75 @@
-import _ from 'lodash'
-import { BILIAPI } from '@/utils/bili'
-import { useDiscreteAPI } from '@/utils/ui'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { sliceDanmaku } from '@/utils/danmaku'
-import BaseModule from '../BaseModule'
+import type { NotifyResolver } from '@/modules/sendWithFeedback'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
+import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
-type SpamArea = 'text' | 'favorites'
-
-interface SpamConfig {
-    enable: boolean
-    timeinterval: number
-}
-
-interface PanelWithMsgs {
-    msgs: string[]
-    timeinterval: number
-    timeintervalMax: number
-    randomize: boolean
+export interface TextSpamerDeps extends BaseModuleDeps {
+    api?: TextDanmakuApi
+    notify?: NotifyResolver
+    getRoomId?: () => number | undefined
 }
 
 class TextSpamer extends BaseModule {
     private textConfig = this.moduleStore.moduleConfig.TextSpam
-    private favoritesConfig = this.moduleStore.moduleConfig.Favorites
-    private timeoutId: NodeJS.Timeout | null = null
-    private timeLimitId: NodeJS.Timeout | null = null
+    private scheduler = new SpamScheduler()
+    private api?: TextDanmakuApi
+    private notify?: NotifyResolver
+    private getRoomId: () => number | undefined
 
-    private get roomId(): number | undefined {
-        return useBiliStore().BilibiliLive?.ROOMID
+    constructor(moduleName: string, deps: TextSpamerDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api
+        this.notify = deps.notify
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
     }
 
-    private getRandomInterval(min: number, max: number): number {
-        if (max > min) {
-            return Math.floor(Math.random() * (max - min + 1) + min)
+    public start(): void {
+        this.scheduler.stop()
+        const roomid = this.getRoomId()
+        if (!roomid) {
+            this.moduleStore.runningState.TextSpam = false
+            return
         }
-        return min
-    }
 
-    private splitLines(msg: string): string[] {
-        return msg.split('\n').filter((line) => line.length > 0)
-    }
-
-    private splitAndSliceDanmaku(msg: string): string[] {
-        return this.splitLines(msg).flatMap((line) =>
-            sliceDanmaku(line, this.textConfig.textinterval)
-        )
-    }
-
-    private getEnabledPanelsInOrder(): PanelWithMsgs[] {
-        const panels = this.favoritesConfig.favoritesTabPanels
-        const order = this.favoritesConfig.enabledOrder
-        return order
-            .map((key) => panels.find((p) => p.key === key && p.enabled && p.msg))
-            .filter((p): p is NonNullable<typeof p> => !!p)
-            .map((p) => ({
-                msgs: this.splitAndSliceDanmaku(p.msg),
-                timeinterval: p.timeinterval,
-                timeintervalMax: p.timeintervalMax,
-                randomize: p.randomize
-            }))
-    }
-
-    private formatTime(seconds: number): number {
-        return seconds * 1000
-    }
-
-    private cleanUP(): void {
-        if (this.timeoutId) {
-            clearTimeout(this.timeoutId)
-            this.timeoutId = null
+        const msgs = splitAndSliceDanmaku(this.textConfig.msg, this.textConfig.textinterval)
+        if (msgs.length === 0) {
+            this.moduleStore.runningState.TextSpam = false
+            this.logger.warn('文字独轮车发送内容为空，已跳过启动')
+            return
         }
-        if (this.timeLimitId) {
-            clearTimeout(this.timeLimitId)
-            this.timeLimitId = null
-        }
-    }
 
-    private async sendMsg(message: string, roomid: number): Promise<boolean> {
-        try {
-            const response = await BILIAPI.sendMsg(message, roomid)
-            const { notification } = useDiscreteAPI(
-                ['notification'],
-                !this.moduleStore.moduleConfig.setting.danmakuDetail.enable
-            )
-
-            if (response.code === 0) {
-                this.logger.log(`弹幕 ${message} 发送成功`, response)
-                return true
-            }
-
-            this.logger.error(`弹幕 ${message} 发送失败`, response)
-            notification.error({
-                closable: false,
-                content: `弹幕"${message}"发送失败: ${response.message}`,
-                duration: 3000
-            })
-            return false
-        } catch (error) {
-            this.logger.error(`弹幕 ${message} 发送失败`, error)
-            return false
-        }
-    }
-
-    private createCycleSender(
-        msgs: string[],
-        roomid: number,
-        timeintervalMin: number,
-        timeintervalMax: number,
-        randomize: boolean,
-        config: SpamConfig
-    ): void {
+        this.moduleStore.runningState.TextSpam = true
+        const { timeinterval, timeintervalMax, randomize, timelimit } = this.textConfig
         let currentIndex = 0
 
-        const sendNext = async () => {
-            if (!config.enable) {
-                this.cleanUP()
-                return
-            }
-            await this.sendMsg(msgs[currentIndex], roomid)
-            currentIndex = (currentIndex + 1) % msgs.length
-
-            const delay = randomize
-                ? this.getRandomInterval(timeintervalMin, timeintervalMax)
-                : timeintervalMin
-            this.timeoutId = setTimeout(sendNext, delay)
-        }
-
-        sendNext()
+        this.scheduler.start({
+            isActive: () => this.moduleStore.runningState.TextSpam,
+            task: async () => {
+                await sendTextDanmaku(
+                    msgs[currentIndex],
+                    roomid,
+                    this.moduleStore.moduleConfig.setting.danmakuDetail.enable,
+                    this.logger,
+                    { api: this.api, notify: this.notify }
+                )
+                currentIndex = (currentIndex + 1) % msgs.length
+            },
+            getDelayMs: () => resolveIntervalDelay(timeinterval, timeintervalMax, randomize),
+            timeLimitMs: formatTime(timelimit),
+            onTimeLimit: () => this.stop()
+        })
     }
 
-    private async startTextSpam(): Promise<void> {
-        this.cleanUP()
-        if (!this.roomId) return
-
-        const msgs = this.splitAndSliceDanmaku(this.textConfig.msg)
-        const timeintervalMin = this.formatTime(this.textConfig.timeinterval)
-        const timeintervalMax = this.formatTime(this.textConfig.timeintervalMax)
-        const timelimit = this.formatTime(this.textConfig.timelimit)
-
-        this.createCycleSender(
-            msgs,
-            this.roomId,
-            timeintervalMin,
-            timeintervalMax,
-            this.textConfig.randomize,
-            this.textConfig
-        )
-
-        if (timelimit > 0) {
-            this.timeLimitId = setTimeout(() => {
-                this.stop('text')
-            }, timelimit)
-        }
-    }
-
-    private async startFavoritesSpam(): Promise<void> {
-        this.cleanUP()
-        if (!this.roomId) return
-
-        const enabledPanels = this.getEnabledPanelsInOrder()
-        if (enabledPanels.length === 0) return
-
-        const msgIndices = new Array(enabledPanels.length).fill(0)
-        let panelIndex = 0
-
-        const sendNext = async () => {
-            if (!this.favoritesConfig.enable) {
-                this.cleanUP()
-                return
-            }
-
-            const panel = enabledPanels[panelIndex]
-            if (panel.msgs.length > 0) {
-                const msgIndex = msgIndices[panelIndex]
-                await this.sendMsg(panel.msgs[msgIndex], this.roomId!)
-                msgIndices[panelIndex] = (msgIndex + 1) % panel.msgs.length
-            }
-
-            panelIndex = (panelIndex + 1) % enabledPanels.length
-            const nextPanel = enabledPanels[panelIndex]
-
-            const delayMin = this.formatTime(nextPanel.timeinterval)
-            const delayMax = this.formatTime(nextPanel.timeintervalMax)
-            const delay = nextPanel.randomize
-                ? this.getRandomInterval(delayMin, delayMax)
-                : delayMin
-
-            this.timeoutId = setTimeout(sendNext, delay)
-        }
-
-        const firstPanel = enabledPanels[0]
-        const firstDelayMin = this.formatTime(firstPanel.timeinterval)
-        const firstDelayMax = this.formatTime(firstPanel.timeintervalMax)
-        const firstDelay = firstPanel.randomize
-            ? this.getRandomInterval(firstDelayMin, firstDelayMax)
-            : firstDelayMin
-
-        this.timeoutId = setTimeout(sendNext, firstDelay)
-    }
-
-    public stop(area: SpamArea): void {
-        const config = area === 'text' ? this.textConfig : this.favoritesConfig
-        const log = area === 'text' ? '文字独轮车已停止' : '收藏夹独轮车已停止'
-
-        config.enable = false
-        this.cleanUP()
-        this.logger.log(log)
+    public stop(): void {
+        this.scheduler.stop()
+        this.moduleStore.runningState.TextSpam = false
+        this.logger.log('文字独轮车已停止')
     }
 
     public async run(): Promise<void> {
-        this.moduleStore.emitter.off('TextSpam')
-        this.moduleStore.emitter.off('Favorites')
-        this.cleanUP()
-
-        this.moduleStore.emitter.on('TextSpam', () => this.startTextSpam())
-        this.moduleStore.emitter.on('Favorites', () => this.startFavoritesSpam())
+        this.scheduler.stop()
+        this.moduleStore.runningState.TextSpam = false
     }
 }
 

@@ -1,18 +1,30 @@
-import { BILIAPI } from '@/utils/bili'
+import { biliApi } from '@/modules/biliApi'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { useUIStore } from '@/stores/useUIStore'
-import { useModuleStore } from '@/stores/useModuleStore'
 import { unsafeWindow } from '$'
-import BaseModule from '../BaseModule'
-import { BiliAPIResponse } from '@/types'
-import Storage from '@/utils/storage'
-import { watch } from 'vue'
-import { getRoomStatusText, updateRoomInfoItem } from '@/utils/ui'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+import { BiliAPIMethods, BiliAPIResponse } from '@/types'
+
+export interface UserInfoDeps extends BaseModuleDeps {
+    api?: Pick<BiliAPIMethods, 'nav' | 'getEmoticons' | 'getInfoByUser' | 'masterInfo'>
+    biliStore?: ReturnType<typeof useBiliStore>
+    getWindowBiliLive?: () => Promise<Window['BilibiliLive']>
+}
 
 class UserInfo extends BaseModule {
+    private api: Pick<BiliAPIMethods, 'nav' | 'getEmoticons' | 'getInfoByUser' | 'masterInfo'>
+    private getBiliStore: () => ReturnType<typeof useBiliStore>
+    private fetchWindowBiliLive: () => Promise<Window['BilibiliLive']>
+
+    constructor(moduleName: string, deps: UserInfoDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api ?? biliApi
+        this.getBiliStore = () => deps.biliStore ?? useBiliStore()
+        this.fetchWindowBiliLive = deps.getWindowBiliLive ?? (() => this.getWindowBiliLive())
+    }
+
     private async getLoginInfo() {
         try {
-            const response = await BILIAPI.nav()
+            const response = await this.api.nav()
             if (response.code === 0) {
                 this.logger.log('LoginInfo', response)
                 return Promise.resolve(response.data)
@@ -46,14 +58,14 @@ class UserInfo extends BaseModule {
     }
 
     private async getEmotionData() {
-        const roomID = useBiliStore().BilibiliLive?.ROOMID
+        const roomID = this.getBiliStore().BilibiliLive?.ROOMID
         if (!roomID) {
             this.logger.error('获取用户信息出错', 'roomID 不存在')
             return Promise.reject('roomID 不存在')
         }
         const EmotionData: BiliAPIResponse.GetEmoticons.EmoticonPackage[] = []
         try {
-            const response = await BILIAPI.getEmoticons('pc', roomID)
+            const response = await this.api.getEmoticons('pc', roomID)
             if (response.code === 0) {
                 this.logger.log('EmotionData', response)
                 EmotionData.push(...response.data.data)
@@ -69,13 +81,13 @@ class UserInfo extends BaseModule {
     }
 
     private async getInfoByUser() {
-        const roomID = useBiliStore().BilibiliLive?.ROOMID
+        const roomID = this.getBiliStore().BilibiliLive?.ROOMID
         if (!roomID) {
             this.logger.error('获取用户信息出错', 'roomID 不存在')
             return Promise.reject('roomID 不存在')
         }
         try {
-            const response = await BILIAPI.getInfoByUser(roomID)
+            const response = await this.api.getInfoByUser(roomID)
             if (response.code === 0) {
                 this.logger.log('infoByuser', response)
                 return Promise.resolve(response.data)
@@ -90,13 +102,13 @@ class UserInfo extends BaseModule {
     }
 
     private async getMasterInfo() {
-        const uid = useBiliStore().BilibiliLive?.ANCHOR_UID
+        const uid = this.getBiliStore().BilibiliLive?.ANCHOR_UID
         if (!uid) {
             this.logger.error('获取主播信息出错', 'uid 不存在')
             return Promise.reject('uid 不存在')
         }
         try {
-            const response = await BILIAPI.masterInfo(uid)
+            const response = await this.api.masterInfo(uid)
             if (response.code === 0) {
                 this.logger.log('masterInfo', response)
 
@@ -111,88 +123,20 @@ class UserInfo extends BaseModule {
         }
     }
 
-    private onPageExit(fn: () => void) {
-        for (const event of ['beforeunload', 'pagehide', 'unload'] as const) {
-            window.addEventListener(event, fn, { once: true })
-        }
-    }
-
-    private updateRoomInfo(roomid: number, uname: string) {
-        const moduleStore = useModuleStore()
-        const uiStore = useUIStore()
-        const latestUiConfig = Storage.getUiConfig()
-        const roomInfo = Array.isArray(latestUiConfig.roomInfo) ? latestUiConfig.roomInfo : []
-        const statusText = getRoomStatusText(moduleStore.moduleConfig)
-        const nextRoomInfo = updateRoomInfoItem(roomInfo, {
-            uname,
-            roomid,
-            statusText,
-            updateTime: Date.now()
-        })
-
-        latestUiConfig.roomInfo = nextRoomInfo
-        Storage.setUiConfig(latestUiConfig)
-        uiStore.uiConfig.roomInfo = nextRoomInfo
-    }
-
-    private roomInfoStatusSync(roomid: number, uname: string) {
-        this.updateRoomInfo(roomid, uname)
-
-        const heartbeatTimer = window.setInterval(() => {
-            this.updateRoomInfo(roomid, uname)
-        }, Storage.roomInfoHeartbeatInterval)
-
-        const moduleStore = useModuleStore()
-        const stopWatch = watch(
-            () => [
-                moduleStore.moduleConfig.TextSpam.enable,
-                moduleStore.moduleConfig.EmotionSpam.enable,
-                moduleStore.moduleConfig.Favorites.enable
-            ],
-            () => {
-                this.updateRoomInfo(roomid, uname)
-            }
-        )
-
-        this.onPageExit(() => {
-            window.clearInterval(heartbeatTimer)
-            stopWatch()
-        })
-    }
-
-    private roomInfoCleanup(roomid: number) {
-        this.onPageExit(() => {
-            const uiConfig = Storage.getUiConfig()
-            const currentRoomInfo = Array.isArray(uiConfig.roomInfo) ? uiConfig.roomInfo : []
-            const roomInfo = currentRoomInfo.filter((item) => item.roomid !== roomid)
-
-            if (roomInfo.length !== currentRoomInfo.length) {
-                uiConfig.roomInfo = roomInfo
-                Storage.setUiConfig(uiConfig)
-            }
-        })
-    }
-
     public async run(): Promise<void> {
-        useBiliStore().BilibiliLive = await this.getWindowBiliLive()
-        if (useBiliStore().BilibiliLive) {
+        const biliStore = this.getBiliStore()
+        biliStore.BilibiliLive = await this.fetchWindowBiliLive()
+        if (biliStore.BilibiliLive) {
             const [emotionData, loginInfo, infoByuser, masterInfo] = await Promise.all([
                 this.getEmotionData(),
                 this.getLoginInfo(),
                 this.getInfoByUser(),
                 this.getMasterInfo()
             ])
-            useBiliStore().emotionData = emotionData
-            useBiliStore().loginInfo = loginInfo
-            useBiliStore().infoByuser = infoByuser
-            useBiliStore().masterInfo = masterInfo
-        }
-
-        const roomID = useBiliStore().masterInfo?.room_id
-        const uname = useBiliStore().masterInfo?.info?.uname
-        if (uname && roomID) {
-            this.roomInfoStatusSync(roomID, uname)
-            this.roomInfoCleanup(roomID)
+            biliStore.emotionData = emotionData
+            biliStore.loginInfo = loginInfo
+            biliStore.infoByuser = infoByuser
+            biliStore.masterInfo = masterInfo
         }
     }
 }

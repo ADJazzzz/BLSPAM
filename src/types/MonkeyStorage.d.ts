@@ -1,12 +1,7 @@
-type RoomSpamerStatus = {
-    TextSpam: boolean
-    EmotionSpam: boolean
-    Favorites: boolean
-}
+type SpamerMode = 'TextSpam' | 'EmotionSpam' | 'Favorites'
 
 interface modulesConfig {
     TextSpam: {
-        enable: boolean
         msg: string
         timeinterval: number
         timeintervalMax: number
@@ -16,7 +11,6 @@ interface modulesConfig {
     }
 
     EmotionSpam: {
-        enable: boolean
         timeinterval: number
         timeintervalMax: number
         randomize: boolean
@@ -26,7 +20,6 @@ interface modulesConfig {
     }
 
     Favorites: {
-        enable: boolean
         favoritesTabsValue: number
         favoritesTabPanels: favoritesTabPanels[]
         enabledOrder: number[]
@@ -55,13 +48,12 @@ interface uiConfig {
     isShowPanel: boolean
     isCollapsed: boolean
     theme: 'dark' | 'light'
-    roomInfo: roomInfoItem[]
 }
 
 type saveSpamerStatusListItem = {
     uname: string
     roomid: number
-    modules: string[]
+    modules: SpamerMode[]
 }
 
 type roomInfoItem = {
@@ -84,16 +76,4 @@ type favoritesTabPanels = {
 
 type menuIndex = 'TextView' | 'EmotionView' | 'FavoritesView' | 'SettingView'
 
-type moduleEmitter = {
-    TextSpam: {
-        module: string
-    }
-    EmotionSpam: {
-        module: string
-    }
-    Favorites: {
-        module: string
-    }
-}
-
-export { modulesConfig, uiConfig, menuIndex, moduleEmitter, roomInfoItem, RoomSpamerStatus }
+export { modulesConfig, uiConfig, menuIndex, roomInfoItem, SpamerMode }

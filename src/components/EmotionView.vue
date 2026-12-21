@@ -12,20 +12,19 @@ import {
     NInputNumber,
     NFlex,
     NPageHeader,
+    NText,
     useMessage,
     NSwitch
 } from 'naive-ui'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
-import { updateSaveSpamerStatusList } from '@/utils/ui'
-import stop from '@/modules/Spamer/emotionSpamer'
+import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const biliStore = useBiliStore()
 const moduleStore = useModuleStore()
 const uiStore = useUIStore()
 const message = useMessage()
-const emStop = new stop('StopEmotionSpamer')
 
 const allEmotionPackages = computed(() =>
     biliStore.emotionData.filter((data) => data.pkg_id !== 100)
@@ -36,9 +35,7 @@ const roomEmotionPackages = computed(() =>
 const commonEmotionPackages = computed(() =>
     allEmotionPackages.value.filter((data) => data.pkg_type !== 2)
 )
-const currentRoomID = computed<number | null>(
-    () => biliStore.BilibiliLive?.ROOMID ?? biliStore.masterInfo?.room_id ?? null
-)
+const currentRoomID = computed<number | null>(() => biliStore.currentRoomId)
 const currentRoomKey = computed<string | null>(() =>
     currentRoomID.value !== null ? String(currentRoomID.value) : null
 )
@@ -82,14 +79,7 @@ const rules = {
         required: true,
         message: '最小为1，且不能小于最小间隔',
         trigger: ['input', 'blur'],
-        validator: () => {
-            if (!moduleStore.moduleConfig.EmotionSpam.randomize) return true
-            return (
-                moduleStore.moduleConfig.EmotionSpam.timeintervalMax !== null &&
-                moduleStore.moduleConfig.EmotionSpam.timeintervalMax >=
-                    moduleStore.moduleConfig.EmotionSpam.timeinterval
-            )
-        }
+        validator: () => isValidTimeIntervalMax(moduleStore.moduleConfig.EmotionSpam)
     },
     timelimit: {
         required: true,
@@ -101,27 +91,20 @@ const rules = {
     }
 }
 const handleStartSpamer = () => {
+    const intervalError = validateIntervalConfig(moduleStore.moduleConfig.EmotionSpam)
     if (currentRoomEmotionMsg.value.length === 0) {
         message.error('没选表情你车什么?')
     } else if (
-        moduleStore.moduleConfig.EmotionSpam.timeinterval === null ||
+        intervalError === 'missing_min' ||
         moduleStore.moduleConfig.EmotionSpam.timelimit === null
     ) {
         message.error('没参数你车什么?')
-    } else if (
-        moduleStore.moduleConfig.EmotionSpam.randomize &&
-        (moduleStore.moduleConfig.EmotionSpam.timeintervalMax === null ||
-            moduleStore.moduleConfig.EmotionSpam.timeintervalMax <
-                moduleStore.moduleConfig.EmotionSpam.timeinterval)
-    ) {
+    } else if (intervalError === 'invalid_max') {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
         uiStore.uiConfig.isShowPanel = false
-        moduleStore.moduleConfig.EmotionSpam.enable = true
-        moduleStore.emitter.emit('EmotionSpam', {
-            module: 'EmotionSpam'
-        })
-        updateSaveSpamerStatusList(
+        moduleStore.startSpamer('EmotionSpam')
+        moduleStore.updateSaveSpamerStatusList(
             currentRoomID.value ?? undefined,
             'EmotionSpam',
             true,
@@ -130,8 +113,8 @@ const handleStartSpamer = () => {
     }
 }
 const handleStopSpamer = () => {
-    emStop.stop()
-    updateSaveSpamerStatusList(currentRoomID.value ?? undefined, 'EmotionSpam', false)
+    moduleStore.stopSpamer('EmotionSpam')
+    moduleStore.updateSaveSpamerStatusList(currentRoomID.value ?? undefined, 'EmotionSpam', false)
 }
 
 watch(
@@ -162,7 +145,7 @@ watch(
                 :disabled="
                     !currentRoomKey ||
                     currentRoomEmotionMsg.length === 0 ||
-                    moduleStore.moduleConfig.EmotionSpam.enable
+                    moduleStore.runningState.EmotionSpam
                 "
                 @click="updateCurrentRoomEmotionMsg([])"
             >
@@ -179,7 +162,7 @@ watch(
                 <n-popover>
                     <template #trigger>
                         <n-avatar
-                            :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
+                            color="transparent"
                             :size="36"
                             :src="emotion.url"
                             object-fit="contain"
@@ -191,51 +174,53 @@ watch(
                     text
                     type="error"
                     size="tiny"
-                    :disabled="moduleStore.moduleConfig.EmotionSpam.enable"
+                    :disabled="moduleStore.runningState.EmotionSpam"
                     @click="handleRemoveSelectedEmotion(emotion.emoticon_unique)"
                 >
                     ❌
                 </n-button>
             </n-flex>
         </n-flex>
-        <span v-else style="color: #909399">当前房间暂无已选表情</span>
+        <n-text v-else depth="3">当前房间暂无已选表情</n-text>
     </div>
     <n-divider style="margin: 5px 0" />
     <div id="emotionTab">
         <div v-if="roomEmotionPackages.length > 0" style="margin-bottom: 8px">
             <div style="margin-bottom: 4px">房间表情</div>
-            <n-flex justify="start">
+            <n-flex justify="start" :size="8">
                 <div
-                    style="padding: 0 5px"
+                    class="emotion-pkg-item"
+                    :class="{
+                        'emotion-pkg-item--active':
+                            moduleStore.moduleConfig.EmotionSpam.emotionViewSelectedID ===
+                            data.pkg_id
+                    }"
                     v-for="data in roomEmotionPackages"
                     :key="data.pkg_id"
                     :id="data.pkg_id.toString()"
                     @click="handleClick(data.pkg_id)"
                 >
-                    <n-avatar
-                        :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
-                        :src="data.current_cover"
-                        :size="35"
-                    />
+                    <n-avatar color="transparent" :src="data.current_cover" :size="35" />
                 </div>
             </n-flex>
         </div>
 
         <div>
             <div style="margin-bottom: 4px">通用表情</div>
-            <n-flex justify="start">
+            <n-flex justify="start" :size="8">
                 <div
-                    style="padding: 0 5px"
+                    class="emotion-pkg-item"
+                    :class="{
+                        'emotion-pkg-item--active':
+                            moduleStore.moduleConfig.EmotionSpam.emotionViewSelectedID ===
+                            data.pkg_id
+                    }"
                     v-for="data in commonEmotionPackages"
                     :key="data.pkg_id"
                     :id="data.pkg_id.toString()"
                     @click="handleClick(data.pkg_id)"
                 >
-                    <n-avatar
-                        :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
-                        :src="data.current_cover"
-                        :size="35"
-                    />
+                    <n-avatar color="transparent" :src="data.current_cover" :size="35" />
                 </div>
             </n-flex>
         </div>
@@ -255,12 +240,12 @@ watch(
                     :value="data.emoticon_unique"
                     v-for="data in selectedEmotionPackage?.emoticons"
                     :key="data.emoticon_id"
-                    :disabled="data.perm === 0 || moduleStore.moduleConfig.EmotionSpam.enable"
+                    :disabled="data.perm === 0 || moduleStore.runningState.EmotionSpam"
                 >
                     <n-popover>
                         <template #trigger>
                             <n-avatar
-                                :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
+                                color="transparent"
                                 :size="60"
                                 :src="data.url"
                                 object-fit="contain"
@@ -274,7 +259,7 @@ watch(
     </div>
     <n-divider style="margin: 15px 0" />
     <n-flex justify="space-between" align="center">
-        <n-form :rules="rules" :disabled="moduleStore.moduleConfig.EmotionSpam.enable">
+        <n-form :rules="rules" :disabled="moduleStore.runningState.EmotionSpam">
             <n-flex>
                 <n-form-item label="随机时间间隔">
                     <n-popover trigger="hover" style="max-width: 300px" placement="right">
@@ -352,21 +337,37 @@ watch(
                 </n-form-item>
             </n-flex>
         </n-form>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="!moduleStore.moduleConfig.EmotionSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.EmotionSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
         </n-flex>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="moduleStore.moduleConfig.EmotionSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.EmotionSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="error" @click="handleStopSpamer">停车</n-button>
         </n-flex>
     </n-flex>
 </template>
+
+<style scoped>
+.emotion-pkg-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition:
+        border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.emotion-pkg-item:hover {
+    background-color: rgba(255, 102, 153, 0.08);
+}
+
+.emotion-pkg-item--active {
+    border-color: #ff6699;
+    background-color: rgba(255, 102, 153, 0.12);
+}
+</style>

@@ -1,102 +1,117 @@
 import { h, render, Fragment } from 'vue'
-import { NButton, NIcon, NConfigProvider, lightTheme, darkTheme } from 'naive-ui'
-import { dq } from '@/utils/dom'
-import { BILIAPI } from '@/utils/bili'
-import { useDiscreteAPI } from '@/utils/ui'
+import { NButton, NIcon, NConfigProvider } from 'naive-ui'
+import type { MessageApi, NotificationApi } from 'naive-ui'
+import {
+    createDanmakuActionContainer,
+    createDanmakuMenuController,
+    observeDanmakuList,
+    type DanmakuMenuController
+} from '@/adapters/biliDom'
+import { biliApi } from '@/modules/biliApi'
+import { sendWithFeedback } from '@/modules/sendWithFeedback'
+import { useDiscreteAPI } from '@/utils/ui/discreteApi'
+import { BILI_PALETTE, getBiliThemeConfig } from '@/utils/ui/theme'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useUIStore } from '@/stores/useUIStore'
+import type { BiliAPIMethods } from '@/types'
 import PlusIcon from './assets/PlusIcon.svg?component'
 import CopyIcon from './assets/CopyIcon.svg?component'
-import BaseModule from '@/modules/BaseModule'
+import BaseModule, { type BaseModuleDeps } from '@/modules/BaseModule'
+
+export interface DanmakuDiscreteAPI {
+    message: Pick<MessageApi, 'error' | 'success'>
+    notification: Pick<NotificationApi, 'error'>
+}
+
+export interface DanmakuModulesDeps extends BaseModuleDeps {
+    api?: Pick<BiliAPIMethods, 'sendMsg'>
+    notify?: () => DanmakuDiscreteAPI
+    getRoomId?: () => number | undefined
+    getTheme?: () => 'light' | 'dark'
+}
 
 class danmakuModules extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.danmakuModules
+    private api: Pick<BiliAPIMethods, 'sendMsg'>
+    private notify: () => DanmakuDiscreteAPI
+    private getRoomId: () => number | undefined
+    private getTheme: () => 'light' | 'dark'
+    private menuController: DanmakuMenuController
+    private mountedContainers = new Map<HTMLElement, HTMLElement>()
+    private stopObserving: (() => void) | null = null
 
-    // 缓存反馈组件，防止重复生成n-config-provider
-    private _discreteAPI: ReturnType<typeof useDiscreteAPI<['message', 'notification']>> | null =
-        null
-    private get discreteAPI() {
-        if (!this._discreteAPI) {
-            this._discreteAPI = useDiscreteAPI(['message', 'notification'])
-        }
-        return this._discreteAPI
+    private get discreteAPI(): DanmakuDiscreteAPI {
+        return this.notify()
     }
 
-    private async dmOB() {
-        const dmArea = dq('.chat-items')
-        if (dmArea) {
-            new MutationObserver((mutationsList) => {
-                mutationsList.forEach((mutationsList) => {
-                    Array.from(mutationsList.addedNodes).forEach((node) => {
-                        if (
-                            node instanceof HTMLElement &&
-                            node.classList.contains('chat-item') &&
-                            node.classList.contains('danmaku-item') &&
-                            // 白字
-                            (node.classList.length === 2 ||
-                                // 舰长提督总督
-                                (node.classList.contains('chat-colorful-bubble') &&
-                                    node.classList.contains('has-bubble') &&
-                                    node.classList.length === 4) ||
-                                // 富哥
-                                (node.classList.contains('has-bubble') &&
-                                    node.classList.length === 3))
-                        ) {
-                            const danmaku = node.dataset.danmaku
-                            const replyMid = node.dataset.replymid
-                            if (danmaku === undefined || replyMid === undefined) {
-                                this.logger.error('弹幕节点数据异常，请检查以下节点:', node)
-                                this.discreteAPI.message.error('发生错误，详情查看控制台👀')
-                                return
-                            }
+    constructor(moduleName: string, deps: DanmakuModulesDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api ?? biliApi
+        this.notify =
+            deps.notify ?? (() => useDiscreteAPI(['message', 'notification']) as DanmakuDiscreteAPI)
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
+        this.getTheme = deps.getTheme ?? (() => useUIStore().uiConfig.theme)
+        this.menuController = createDanmakuMenuController({
+            accentColor: BILI_PALETTE.infoBlue,
+            onRepeat: (msg) => void this.dmRepeat(msg),
+            onCopy: (msg) => void this.dmCopy(msg)
+        })
+    }
 
-                            let msg = danmaku
-                            if (replyMid !== '0') {
-                                const replyUname = node
-                                    .querySelector<HTMLElement>('[data-uname]')
-                                    ?.getAttribute('data-uname')
-                                if (replyUname) {
-                                    msg = `@${replyUname} ${danmaku}`
-                                } else {
-                                    this.logger.error(
-                                        '弹幕节点数据异常，未找到回复用户名，请检查以下节点:',
-                                        node
-                                    )
-                                    this.discreteAPI.message.error('发生错误，详情查看控制台👀')
-                                    return
-                                }
-                            }
+    private handleInvalidNode(node: HTMLElement, reason: 'missing_data' | 'missing_reply_uname') {
+        const message =
+            reason === 'missing_reply_uname'
+                ? '弹幕节点数据异常，未找到回复用户名，请检查以下节点:'
+                : '弹幕节点数据异常，请检查以下节点:'
+        this.logger.error(message, node)
+        this.discreteAPI.message.error('发生错误，详情查看控制台👀')
+    }
 
-                            if (this.config.mode === 'menu') {
-                                node.addEventListener('click', () => this.renderMenu(msg))
-                            } else {
-                                this.renderDirectly(node, msg)
-                            }
-                        }
-                    })
-                })
-            }).observe(dmArea, { childList: true, subtree: false })
-        }
+    private unmountDirect(node: HTMLElement) {
+        const container = this.mountedContainers.get(node)
+        if (!container) return
+        render(null, container)
+        container.remove()
+        this.mountedContainers.delete(node)
+    }
+
+    private dmOB() {
+        this.stopObserving?.()
+        this.stopObserving = observeDanmakuList({
+            onInvalid: (node, reason) => this.handleInvalidNode(node, reason),
+            onDanmaku: (node, msg) => {
+                if (this.config.mode === 'menu') {
+                    node.addEventListener('click', () => this.menuController.show(msg))
+                } else {
+                    this.renderDirectly(node, msg)
+                }
+            },
+            onRemoved: (node) => this.unmountDirect(node)
+        })
     }
 
     private renderDirectly(node: HTMLElement, msg: string) {
-        const msgEle = node.querySelector('.danmaku-item-right')
-        if (!msgEle) return
-        const btnContainer = document.createElement('div')
-        btnContainer.style.cssText = 'display: inline-block; vertical-align: middle;'
-        msgEle.after(btnContainer)
+        const btnContainer = createDanmakuActionContainer(node)
+        if (!btnContainer) return
+        this.unmountDirect(node)
+        this.mountedContainers.set(node, btnContainer)
 
+        const { theme, themeOverrides } = getBiliThemeConfig(this.getTheme())
         render(
             h(
                 NConfigProvider,
                 {
-                    theme: useUIStore().uiConfig.theme === 'dark' ? darkTheme : lightTheme,
+                    theme,
                     themeOverrides: {
+                        ...themeOverrides,
                         Button: {
-                            textColorHover: '#409eff',
-                            textColorFocus: '#409eff',
-                            textColorTextHover: '#409eff',
-                            textColorTextFocus: '#409eff'
+                            ...themeOverrides.Button,
+                            textColorHover: BILI_PALETTE.infoBlue,
+                            textColorFocus: BILI_PALETTE.infoBlue,
+                            textColorPressed: BILI_PALETTE.infoBluePressed,
+                            textColorTextHover: BILI_PALETTE.infoBlue,
+                            textColorTextFocus: BILI_PALETTE.infoBlue,
+                            textColorTextPressed: BILI_PALETTE.infoBluePressed
                         }
                     },
                     style: { marginLeft: '2px', paddingTop: '5px' }
@@ -111,7 +126,7 @@ class danmakuModules extends BaseModule {
                                     bordered: false,
                                     onClick: (e: MouseEvent) => {
                                         e.stopPropagation()
-                                        this.dmCopy(msg)
+                                        void this.dmCopy(msg)
                                     }
                                 },
                                 { default: () => h(NIcon, { component: CopyIcon, size: 16 }) }
@@ -123,7 +138,7 @@ class danmakuModules extends BaseModule {
                                     bordered: false,
                                     onClick: (e: MouseEvent) => {
                                         e.stopPropagation()
-                                        this.dmRepeat(msg)
+                                        void this.dmRepeat(msg)
                                     }
                                 },
                                 { default: () => h(NIcon, { component: PlusIcon, size: 16 }) }
@@ -135,79 +150,20 @@ class danmakuModules extends BaseModule {
         )
     }
 
-    private renderMenu(msg: string) {
-        const dmMenu = dq('.danmaku-menu.p-fixed.ts-dot-4.p-relative.z-danmaku-menu')
-        if (dmMenu) {
-            dmMenu.querySelectorAll('.none-select').forEach((element) => {
-                if (!element.querySelector('.dm-repeat')) {
-                    const dmRepeat = document.createElement('div')
-                    dmRepeat.style.cursor = 'pointer'
-                    dmRepeat.style.padding = 10 + 'px'
-                    dmRepeat.addEventListener('click', () => this.dmRepeat(msg))
-                    dmRepeat.classList.add('dm-repeat')
-
-                    const ATag = document.createElement('a')
-                    ATag.style.color = '#23ade5'
-                    ATag.innerText = '弹幕+1'
-
-                    dmRepeat.appendChild(ATag)
-                    element.appendChild(dmRepeat)
-                }
-
-                if (!element.querySelector('.danmaku-copy')) {
-                    const danmakuCopy = document.createElement('div')
-                    danmakuCopy.style.cursor = 'pointer'
-                    danmakuCopy.style.padding = 10 + 'px'
-                    danmakuCopy.addEventListener('click', () => this.dmCopy(msg))
-                    danmakuCopy.classList.add('danmaku-copy')
-
-                    const ATag = document.createElement('a')
-                    ATag.style.color = '#23ade5'
-                    ATag.innerText = '弹幕复制'
-
-                    danmakuCopy.appendChild(ATag)
-                    element.appendChild(danmakuCopy)
-                }
-            })
-
-            new MutationObserver((mutationsList, observer) => {
-                mutationsList.forEach((mutation) => {
-                    if (mutation.attributeName === 'style') {
-                        if ((dmMenu as HTMLElement).style.display === 'none') {
-                            dmMenu
-                                .querySelectorAll('.dm-repeat, .danmaku-copy')
-                                .forEach((element) => {
-                                    element.remove()
-                                    observer.disconnect()
-                                })
-                        }
-                    }
-                })
-            }).observe(dmMenu, { attributes: true, attributeFilter: ['style'] })
-        }
-    }
-
     private async dmRepeat(msg: string) {
-        const roomid = useBiliStore().BilibiliLive?.ROOMID
-        if (roomid) {
-            try {
-                const response = await BILIAPI.sendMsg(msg, roomid)
-                const { message, notification } = this.discreteAPI
-                if (response.code === 0) {
-                    this.logger.log(`弹幕 ${msg} 发送成功`, response)
-                    message.success(`弹幕 ${msg} 发送成功`, { duration: 2500 })
-                } else {
-                    this.logger.error(`弹幕 ${msg} 发送失败`, response)
-                    notification.error({
-                        closable: false,
-                        content: `弹幕"${msg}"发送失败: ${response.message}`,
-                        duration: 3000
-                    })
-                }
-            } catch (error) {
-                this.logger.error(`弹幕 ${msg} 发送失败`, error)
+        const roomid = this.getRoomId()
+        if (!roomid) return
+        await sendWithFeedback({
+            label: '弹幕',
+            content: msg,
+            send: () => this.api.sendMsg(msg, roomid),
+            showDetail: true,
+            logger: this.logger,
+            notify: () => this.discreteAPI.notification,
+            onSuccess: () => {
+                this.discreteAPI.message.success(`弹幕 ${msg} 发送成功`, { duration: 2500 })
             }
-        }
+        })
     }
 
     private async dmCopy(msg: string) {

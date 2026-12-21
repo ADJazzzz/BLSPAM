@@ -16,18 +16,17 @@ import {
 import { useUIStore } from '@/stores/useUIStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { updateSaveSpamerStatusList } from '@/utils/ui'
 import { getDanmakuLength } from '@/utils/danmaku'
+import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
-import stop from '@/modules/Spamer/textSpamer'
 
 const uiStore = useUIStore()
 const moduleStore = useModuleStore()
 const biliStore = useBiliStore()
 const message = useMessage()
-const tStop = new stop('StopTextSpamer')
 
 const handleStartSpamer = () => {
+    const intervalError = validateIntervalConfig(moduleStore.moduleConfig.TextSpam)
     if (
         moduleStore.moduleConfig.TextSpam.msg === '' ||
         moduleStore.moduleConfig.TextSpam.msg === null
@@ -35,25 +34,17 @@ const handleStartSpamer = () => {
         message.error('没内容你车什么?')
     } else if (
         moduleStore.moduleConfig.TextSpam.textinterval === null ||
-        moduleStore.moduleConfig.TextSpam.timeinterval === null ||
+        intervalError === 'missing_min' ||
         moduleStore.moduleConfig.TextSpam.timelimit === null
     ) {
         message.error('没参数你车什么?')
-    } else if (
-        moduleStore.moduleConfig.TextSpam.randomize &&
-        (moduleStore.moduleConfig.TextSpam.timeintervalMax === null ||
-            moduleStore.moduleConfig.TextSpam.timeintervalMax <
-                moduleStore.moduleConfig.TextSpam.timeinterval)
-    ) {
+    } else if (intervalError === 'invalid_max') {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
         uiStore.uiConfig.isShowPanel = false
-        moduleStore.moduleConfig.TextSpam.enable = true
-        moduleStore.emitter.emit('TextSpam', {
-            module: 'TextSpam'
-        })
-        updateSaveSpamerStatusList(
-            biliStore.BilibiliLive?.ROOMID,
+        moduleStore.startSpamer('TextSpam')
+        moduleStore.updateSaveSpamerStatusList(
+            biliStore.currentRoomId ?? undefined,
             'TextSpam',
             true,
             biliStore.masterInfo?.info?.uname
@@ -61,8 +52,8 @@ const handleStartSpamer = () => {
     }
 }
 const handleStopSpamer = () => {
-    tStop.stop('text')
-    updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'TextSpam', false)
+    moduleStore.stopSpamer('TextSpam')
+    moduleStore.updateSaveSpamerStatusList(biliStore.currentRoomId ?? undefined, 'TextSpam', false)
 }
 
 const rules = {
@@ -78,14 +69,7 @@ const rules = {
         required: true,
         message: '最小为1，且不能小于最小间隔',
         trigger: ['input', 'blur'],
-        validator: () => {
-            if (!moduleStore.moduleConfig.TextSpam.randomize) return true
-            return (
-                moduleStore.moduleConfig.TextSpam.timeintervalMax !== null &&
-                moduleStore.moduleConfig.TextSpam.timeintervalMax >=
-                    moduleStore.moduleConfig.TextSpam.timeinterval
-            )
-        }
+        validator: () => isValidTimeIntervalMax(moduleStore.moduleConfig.TextSpam)
     },
     textinterval: {
         required: true,
@@ -115,7 +99,7 @@ const rules = {
 </script>
 
 <template>
-    <n-form :rules="rules" :disabled="moduleStore.moduleConfig.TextSpam.enable">
+    <n-form :rules="rules" :disabled="moduleStore.runningState.TextSpam">
         <n-page-header subtitle="文字独轮车" style="margin-bottom: 10px" />
         <n-form-item :show-label="false">
             <n-flex align="center">
@@ -249,7 +233,7 @@ const rules = {
                         :disabled="data.perm === 0"
                     >
                         <n-avatar
-                            :color="uiStore.uiConfig.theme === 'dark' ? '#48484E' : 'white'"
+                            color="transparent"
                             :size="24"
                             :src="data.url"
                             object-fit="contain"
@@ -260,19 +244,11 @@ const rules = {
                 </div>
             </n-popover>
         </n-form-item>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="!moduleStore.moduleConfig.TextSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.TextSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
         </n-flex>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="moduleStore.moduleConfig.TextSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.TextSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="error" @click="handleStopSpamer">停车</n-button>
         </n-flex>

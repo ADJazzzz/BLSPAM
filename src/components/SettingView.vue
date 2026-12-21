@@ -1,18 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NPageHeader, NFlex, NSwitch, NButton } from 'naive-ui'
+import { NPageHeader, NFlex, NSwitch, NButton, NText } from 'naive-ui'
 import InfoDialog from './helpInfoDialog.vue'
 import { useModuleStore } from '@/stores/useModuleStore'
-import checkUpdate from '@/modules/Setting/autoCheckUpdate'
 
 const moduleStore = useModuleStore()
-const manualCheckUpdate = new checkUpdate('ManualCheckUpdate')
-
-const moduleLabelMap: Record<string, string> = {
-    TextSpam: '文字独轮车',
-    EmotionSpam: '表情独轮车',
-    Favorites: '收藏'
-}
 
 const savedRoomEntries = computed(() => {
     return moduleStore.moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
@@ -52,8 +44,8 @@ const handleDanmakuModeChange = () => {
                 " />保持独轮车开关状态<InfoDialog id="SettingView.saveSpamerStatus"
         /></n-flex>
         <n-flex v-if="showSavedRooms" align="center" :wrap="true">
-            <span style="color: #909399; font-size: 12px; white-space: nowrap"
-                >已开启的直播间（点击可移除保持，刷新生效）：</span
+            <n-text depth="3" style="font-size: 12px; white-space: nowrap"
+                >已开启的直播间（点击可移除保持，刷新生效）：</n-text
             >
             <n-button
                 v-for="entry in savedRoomEntries"
@@ -65,7 +57,7 @@ const handleDanmakuModeChange = () => {
                 @click="handleRemoveRoom(entry.roomid)"
             >
                 {{ entry.uname }}({{ entry.roomid }})
-                {{ entry.modules.map((m) => moduleLabelMap[m] ?? m).join('、') }}
+                {{ entry.modules.map((m) => moduleStore.getSpamerModeLabel(m)).join('、') }}
             </n-button>
         </n-flex>
         <n-flex align="center"
@@ -98,7 +90,7 @@ const handleDanmakuModeChange = () => {
                 secondary
                 round
                 type="primary"
-                @click="manualCheckUpdate.CheckUpdate('manual')"
+                @click="moduleStore.checkUpdate('manual')"
                 >检测更新</n-button
             ></n-flex
         >

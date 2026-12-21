@@ -5,6 +5,7 @@ import { unsafeWindow } from '$'
 import { dce } from './utils/dom'
 import App from './App.vue'
 import { useModuleStore } from './stores/useModuleStore'
+import { loadModules } from './modules/loader'
 
 const pinia = createPinia()
 
@@ -14,8 +15,8 @@ unsafeWindow.onload = () => {
     app.use(pinia)
     app.use(naive)
 
-    const moduleStore = useModuleStore(pinia)
-    moduleStore.loadModules()
+    useModuleStore(pinia)
+    loadModules()
 
     const div = dce('div')
     div.id = 'BLSPAM'

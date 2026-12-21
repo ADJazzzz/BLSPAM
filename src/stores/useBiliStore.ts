@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { BiliCookies, BiliAPIResponse } from '../types'
 
 export const useBiliStore = defineStore('bili', () => {
@@ -10,5 +10,17 @@ export const useBiliStore = defineStore('bili', () => {
     const infoByuser = ref<BiliAPIResponse.GetInfoByUser.Data | null>(null)
     const masterInfo = ref<BiliAPIResponse.MasterInfo.Data | null>(null)
 
-    return { cookies, loginInfo, emotionData, BilibiliLive, infoByuser, masterInfo }
+    const currentRoomId = computed<number | null>(
+        () => BilibiliLive.value?.ROOMID ?? masterInfo.value?.room_id ?? null
+    )
+
+    return {
+        cookies,
+        loginInfo,
+        emotionData,
+        BilibiliLive,
+        infoByuser,
+        masterInfo,
+        currentRoomId
+    }
 })

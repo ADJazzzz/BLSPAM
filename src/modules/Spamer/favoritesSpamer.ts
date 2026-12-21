@@ -1,0 +1,103 @@
+import { useBiliStore } from '@/stores/useBiliStore'
+import type { NotifyResolver } from '@/modules/sendWithFeedback'
+import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+import { SpamScheduler, resolveIntervalDelay } from './spamScheduler'
+import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
+
+interface PanelWithMsgs {
+    msgs: string[]
+    timeinterval: number
+    timeintervalMax: number
+    randomize: boolean
+}
+
+export interface FavoritesSpamerDeps extends BaseModuleDeps {
+    api?: TextDanmakuApi
+    notify?: NotifyResolver
+    getRoomId?: () => number | undefined
+}
+
+class FavoritesSpamer extends BaseModule {
+    private favoritesConfig = this.moduleStore.moduleConfig.Favorites
+    private textConfig = this.moduleStore.moduleConfig.TextSpam
+    private scheduler = new SpamScheduler()
+    private api?: TextDanmakuApi
+    private notify?: NotifyResolver
+    private getRoomId: () => number | undefined
+
+    constructor(moduleName: string, deps: FavoritesSpamerDeps = {}) {
+        super(moduleName, deps)
+        this.api = deps.api
+        this.notify = deps.notify
+        this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
+    }
+
+    private getEnabledPanelsInOrder(): PanelWithMsgs[] {
+        const panels = this.favoritesConfig.favoritesTabPanels
+        const order = this.favoritesConfig.enabledOrder
+        return order
+            .map((key) => panels.find((p) => p.key === key && p.enabled && p.msg))
+            .filter((p): p is NonNullable<typeof p> => !!p)
+            .map((p) => ({
+                msgs: splitAndSliceDanmaku(p.msg, this.textConfig.textinterval),
+                timeinterval: p.timeinterval,
+                timeintervalMax: p.timeintervalMax,
+                randomize: p.randomize
+            }))
+    }
+
+    public start(): void {
+        this.scheduler.stop()
+        const roomid = this.getRoomId()
+        if (!roomid) {
+            this.moduleStore.runningState.Favorites = false
+            return
+        }
+
+        const enabledPanels = this.getEnabledPanelsInOrder()
+        if (enabledPanels.length === 0) {
+            this.moduleStore.runningState.Favorites = false
+            return
+        }
+
+        this.moduleStore.runningState.Favorites = true
+        const msgIndices = new Array(enabledPanels.length).fill(0)
+        let panelIndex = 0
+        const getPanelDelay = (panel: PanelWithMsgs) =>
+            resolveIntervalDelay(panel.timeinterval, panel.timeintervalMax, panel.randomize)
+
+        this.scheduler.start({
+            isActive: () => this.moduleStore.runningState.Favorites,
+            initialDelayMs: getPanelDelay(enabledPanels[0]),
+            task: async () => {
+                const panel = enabledPanels[panelIndex]
+                if (panel.msgs.length > 0) {
+                    const msgIndex = msgIndices[panelIndex]
+                    await sendTextDanmaku(
+                        panel.msgs[msgIndex],
+                        roomid,
+                        this.moduleStore.moduleConfig.setting.danmakuDetail.enable,
+                        this.logger,
+                        { api: this.api, notify: this.notify }
+                    )
+                    msgIndices[panelIndex] = (msgIndex + 1) % panel.msgs.length
+                }
+                panelIndex = (panelIndex + 1) % enabledPanels.length
+            },
+            getDelayMs: () => getPanelDelay(enabledPanels[panelIndex])
+        })
+    }
+
+    public stop(): void {
+        this.scheduler.stop()
+        this.moduleStore.runningState.Favorites = false
+        this.logger.log('收藏夹独轮车已停止')
+    }
+
+    public async run(): Promise<void> {
+        this.scheduler.stop()
+        this.moduleStore.runningState.Favorites = false
+    }
+}
+
+export default FavoritesSpamer
