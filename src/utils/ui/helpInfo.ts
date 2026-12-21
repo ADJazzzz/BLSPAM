@@ -1,5 +1,6 @@
 import { h } from 'vue'
 import { HelpInfo } from '@/types'
+import { BILI_PALETTE } from './theme'
 
 const spHelpInfo: HelpInfo = {
     SettingView: {
@@ -28,7 +29,7 @@ const spHelpInfo: HelpInfo = {
                     h('br'),
                     h(
                         'span',
-                        { style: { color: '#FF0000', fontWeight: 'bold' } },
+                        { style: { color: BILI_PALETTE.error, fontWeight: 'bold' } },
                         '温馨提示：B站的弹幕菜单有问题，如果在太低的地方触发，它有可能会无法完全显示所有选项。'
                     ),
                     h('br'),

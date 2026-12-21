@@ -12,6 +12,7 @@ import {
     NInputNumber,
     NFlex,
     NPageHeader,
+    NText,
     useMessage,
     NSwitch
 } from 'naive-ui'
@@ -179,7 +180,7 @@ watch(
                 <n-popover>
                     <template #trigger>
                         <n-avatar
-                            :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
+                            color="transparent"
                             :size="36"
                             :src="emotion.url"
                             object-fit="contain"
@@ -198,44 +199,46 @@ watch(
                 </n-button>
             </n-flex>
         </n-flex>
-        <span v-else style="color: #909399">当前房间暂无已选表情</span>
+        <n-text v-else depth="3">当前房间暂无已选表情</n-text>
     </div>
     <n-divider style="margin: 5px 0" />
     <div id="emotionTab">
         <div v-if="roomEmotionPackages.length > 0" style="margin-bottom: 8px">
             <div style="margin-bottom: 4px">房间表情</div>
-            <n-flex justify="start">
+            <n-flex justify="start" :size="8">
                 <div
-                    style="padding: 0 5px"
+                    class="emotion-pkg-item"
+                    :class="{
+                        'emotion-pkg-item--active':
+                            moduleStore.moduleConfig.EmotionSpam.emotionViewSelectedID ===
+                            data.pkg_id
+                    }"
                     v-for="data in roomEmotionPackages"
                     :key="data.pkg_id"
                     :id="data.pkg_id.toString()"
                     @click="handleClick(data.pkg_id)"
                 >
-                    <n-avatar
-                        :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
-                        :src="data.current_cover"
-                        :size="35"
-                    />
+                    <n-avatar color="transparent" :src="data.current_cover" :size="35" />
                 </div>
             </n-flex>
         </div>
 
         <div>
             <div style="margin-bottom: 4px">通用表情</div>
-            <n-flex justify="start">
+            <n-flex justify="start" :size="8">
                 <div
-                    style="padding: 0 5px"
+                    class="emotion-pkg-item"
+                    :class="{
+                        'emotion-pkg-item--active':
+                            moduleStore.moduleConfig.EmotionSpam.emotionViewSelectedID ===
+                            data.pkg_id
+                    }"
                     v-for="data in commonEmotionPackages"
                     :key="data.pkg_id"
                     :id="data.pkg_id.toString()"
                     @click="handleClick(data.pkg_id)"
                 >
-                    <n-avatar
-                        :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
-                        :src="data.current_cover"
-                        :size="35"
-                    />
+                    <n-avatar color="transparent" :src="data.current_cover" :size="35" />
                 </div>
             </n-flex>
         </div>
@@ -260,7 +263,7 @@ watch(
                     <n-popover>
                         <template #trigger>
                             <n-avatar
-                                :color="uiStore.uiConfig.theme === 'dark' ? '#101014' : 'white'"
+                                color="transparent"
                                 :size="60"
                                 :src="data.url"
                                 object-fit="contain"
@@ -370,3 +373,27 @@ watch(
         </n-flex>
     </n-flex>
 </template>
+
+<style scoped>
+.emotion-pkg-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition:
+        border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.emotion-pkg-item:hover {
+    background-color: rgba(255, 102, 153, 0.08);
+}
+
+.emotion-pkg-item--active {
+    border-color: #ff6699;
+    background-color: rgba(255, 102, 153, 0.12);
+}
+</style>

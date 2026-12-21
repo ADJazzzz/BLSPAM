@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { h, render, watchEffect } from 'vue'
+import { computed, h, render, watchEffect } from 'vue'
 import {
     NButton,
     NIcon,
@@ -12,9 +12,7 @@ import {
     NModal,
     NLayout,
     NLayoutSider,
-    NLayoutContent,
-    darkTheme,
-    lightTheme
+    NLayoutContent
 } from 'naive-ui'
 import { dq, pollingQuery } from './utils/dom'
 import { useUIStore } from './stores/useUIStore'
@@ -26,6 +24,7 @@ import PanelContent from './components/PanelContent.vue'
 import Logger from './utils/logger'
 import { GM_addStyle } from '$'
 import { formatRoomInfoText, getRoomStatusText } from './utils/ui'
+import { BILI_PALETTE, getBiliThemeConfig } from './utils/ui/theme'
 
 const logger = new Logger('App')
 const uiStore = useUIStore()
@@ -33,6 +32,17 @@ const moduleStore = useModuleStore()
 uiStore.uiConfig.isShowPanel = false
 uiStore.startThemeSync()
 uiStore.multiSync()
+
+const themeConfig = computed(() => getBiliThemeConfig(uiStore.uiConfig.theme))
+const modalLayoutStyle = computed(() => {
+    const palette = uiStore.uiConfig.theme === 'dark' ? BILI_PALETTE.dark : BILI_PALETTE.light
+    return {
+        borderRadius: '8px',
+        overflow: 'hidden',
+        border: `1px solid ${palette.border}`,
+        boxShadow: palette.modalShadow
+    }
+})
 
 const getRoomInfoText = () => {
     const list = uiStore.uiConfig.roomInfo
@@ -80,7 +90,8 @@ const renderAppBtn = () => {
                 const buttonNode = h(
                     NConfigProvider,
                     {
-                        theme: uiStore.uiConfig.theme === 'dark' ? darkTheme : lightTheme,
+                        theme: themeConfig.value.theme,
+                        themeOverrides: themeConfig.value.themeOverrides,
                         style: {
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -184,12 +195,13 @@ GM_addStyle('body { font-size: 12px }')
     <!-- <n-config-provider :locale="zhCN" preflight-style-disabled> -->
     <n-config-provider
         :locale="zhCN"
-        :theme="uiStore.uiConfig.theme === 'dark' ? darkTheme : lightTheme"
+        :theme="themeConfig.theme"
+        :theme-overrides="themeConfig.themeOverrides"
     >
         <n-message-provider>
             <n-dialog-provider>
                 <n-modal v-model:show="uiStore.uiConfig.isShowPanel" style="max-width: 1200px">
-                    <n-layout has-sider>
+                    <n-layout has-sider :style="modalLayoutStyle">
                         <n-layout-sider
                             bordered
                             show-trigger

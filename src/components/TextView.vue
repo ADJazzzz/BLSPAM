@@ -249,7 +249,7 @@ const rules = {
                         :disabled="data.perm === 0"
                     >
                         <n-avatar
-                            :color="uiStore.uiConfig.theme === 'dark' ? '#48484E' : 'white'"
+                            color="transparent"
                             :size="24"
                             :src="data.url"
                             object-fit="contain"

@@ -1,0 +1,411 @@
+import { darkTheme, lightTheme } from 'naive-ui'
+import type { GlobalTheme, GlobalThemeOverrides } from 'naive-ui'
+
+export type BiliThemeMode = 'light' | 'dark'
+
+export const BILI_PALETTE = {
+    brandPink: '#FF6699',
+    brandPinkHover: '#FF7FA8',
+    brandPinkPressed: '#E85085',
+    infoBlue: '#00AEEC',
+    infoBlueHover: '#26BFF3',
+    infoBluePressed: '#0096CE',
+    success: '#2AC864',
+    successHover: '#45D47A',
+    successPressed: '#1FAD53',
+    warningLight: '#F59A23',
+    warningLightHover: '#FFA938',
+    warningLightPressed: '#D98212',
+    warningDark: '#F0941E',
+    warningDarkHover: '#FFA938',
+    warningDarkPressed: '#D98012',
+    error: '#F85A54',
+    errorHover: '#FF736D',
+    errorPressed: '#DE423C',
+    light: {
+        bodyBg: '#FFFFFF',
+        siderBg: '#F6F7F8',
+        popoverBg: '#FFFFFF',
+        inputBg: '#FFFFFF',
+        inputDisabledBg: '#F6F7F8',
+        hoverBg: '#F1F2F3',
+        pressedBg: '#E3E5E7',
+        border: '#E3E5E7',
+        divider: '#EFEFEF',
+        rail: '#D5D8DC',
+        text1: '#18191C',
+        text2: '#61666D',
+        text3: '#70757D',
+        disabled: '#C0C2C4',
+        modalShadow: '0 12px 32px rgba(24, 25, 28, 0.12)'
+    },
+    dark: {
+        bodyBg: '#232628',
+        siderBg: '#1B1D1F',
+        popoverBg: '#2B2E31',
+        inputBg: '#181A1C',
+        inputDisabledBg: '#1D1F21',
+        hoverBg: '#2F3236',
+        pressedBg: '#383B40',
+        border: '#3E4146',
+        inputBorder: '#3A3D41',
+        divider: '#323539',
+        rail: '#464A4F',
+        text1: '#E7E9EC',
+        text2: '#A2A7AE',
+        text3: '#8A8F97',
+        placeholder: '#858A92',
+        disabled: '#565A5D',
+        modalShadow: '0 12px 32px rgba(0, 0, 0, 0.5)'
+    }
+} as const
+
+export const biliLightThemeOverrides: GlobalThemeOverrides = {
+    common: {
+        primaryColor: BILI_PALETTE.brandPink,
+        primaryColorHover: BILI_PALETTE.brandPinkHover,
+        primaryColorPressed: BILI_PALETTE.brandPinkPressed,
+        primaryColorSuppl: BILI_PALETTE.brandPinkHover,
+        infoColor: BILI_PALETTE.infoBlue,
+        infoColorHover: BILI_PALETTE.infoBlueHover,
+        infoColorPressed: BILI_PALETTE.infoBluePressed,
+        infoColorSuppl: BILI_PALETTE.infoBlueHover,
+        successColor: BILI_PALETTE.success,
+        successColorHover: BILI_PALETTE.successHover,
+        successColorPressed: BILI_PALETTE.successPressed,
+        successColorSuppl: BILI_PALETTE.successHover,
+        warningColor: BILI_PALETTE.warningLight,
+        warningColorHover: BILI_PALETTE.warningLightHover,
+        warningColorPressed: BILI_PALETTE.warningLightPressed,
+        warningColorSuppl: BILI_PALETTE.warningLightHover,
+        errorColor: BILI_PALETTE.error,
+        errorColorHover: BILI_PALETTE.errorHover,
+        errorColorPressed: BILI_PALETTE.errorPressed,
+        errorColorSuppl: BILI_PALETTE.errorHover,
+        bodyColor: BILI_PALETTE.light.bodyBg,
+        cardColor: BILI_PALETTE.light.siderBg,
+        modalColor: BILI_PALETTE.light.bodyBg,
+        popoverColor: BILI_PALETTE.light.popoverBg,
+        tableColor: BILI_PALETTE.light.bodyBg,
+        inputColor: BILI_PALETTE.light.inputBg,
+        inputColorDisabled: BILI_PALETTE.light.inputDisabledBg,
+        tabColor: BILI_PALETTE.light.siderBg,
+        actionColor: BILI_PALETTE.light.siderBg,
+        hoverColor: BILI_PALETTE.light.hoverBg,
+        pressedColor: BILI_PALETTE.light.pressedBg,
+        borderColor: BILI_PALETTE.light.border,
+        dividerColor: BILI_PALETTE.light.divider,
+        railColor: BILI_PALETTE.light.rail,
+        textColor1: BILI_PALETTE.light.text1,
+        textColor2: BILI_PALETTE.light.text2,
+        textColor3: BILI_PALETTE.light.text3,
+        textColorDisabled: BILI_PALETTE.light.disabled,
+        placeholderColor: BILI_PALETTE.light.text3,
+        placeholderColorDisabled: BILI_PALETTE.light.disabled,
+        iconColor: BILI_PALETTE.light.text2,
+        iconColorHover: BILI_PALETTE.light.text1,
+        iconColorPressed: BILI_PALETTE.light.text1,
+        iconColorDisabled: BILI_PALETTE.light.disabled,
+        closeIconColor: BILI_PALETTE.light.text2,
+        closeIconColorHover: BILI_PALETTE.light.text1,
+        closeIconColorPressed: BILI_PALETTE.light.text1,
+        closeColorHover: BILI_PALETTE.light.hoverBg,
+        closeColorPressed: BILI_PALETTE.light.pressedBg,
+        borderRadius: '6px',
+        borderRadiusSmall: '4px',
+        boxShadow2: '0 4px 16px rgba(24, 25, 28, 0.1), 0 1px 4px rgba(24, 25, 28, 0.06)',
+        boxShadow3: BILI_PALETTE.light.modalShadow
+    },
+    Layout: {
+        color: BILI_PALETTE.light.bodyBg,
+        siderColor: BILI_PALETTE.light.siderBg,
+        siderBorderColor: BILI_PALETTE.light.divider,
+        siderToggleButtonColor: BILI_PALETTE.light.bodyBg,
+        siderToggleButtonBorder: `1px solid ${BILI_PALETTE.light.border}`,
+        siderToggleButtonIconColor: BILI_PALETTE.light.text2,
+        textColor: BILI_PALETTE.light.text2
+    },
+    Menu: {
+        itemColorHover: BILI_PALETTE.light.hoverBg,
+        itemColorActive: 'rgba(255, 102, 153, 0.1)',
+        itemColorActiveHover: 'rgba(255, 102, 153, 0.14)',
+        itemColorActiveCollapsed: 'rgba(255, 102, 153, 0.1)',
+        itemTextColor: BILI_PALETTE.light.text2,
+        itemTextColorHover: BILI_PALETTE.light.text1,
+        itemTextColorActive: BILI_PALETTE.brandPink,
+        itemTextColorActiveHover: BILI_PALETTE.brandPink,
+        itemIconColor: BILI_PALETTE.light.text2,
+        itemIconColorHover: BILI_PALETTE.light.text1,
+        itemIconColorActive: BILI_PALETTE.brandPink,
+        itemIconColorActiveHover: BILI_PALETTE.brandPink,
+        itemIconColorCollapsed: BILI_PALETTE.light.text2
+    },
+    PageHeader: {
+        titleTextColor: BILI_PALETTE.light.text1,
+        subtitleTextColor: BILI_PALETTE.light.text1
+    },
+    Input: {
+        textColor: BILI_PALETTE.light.text1,
+        placeholderColor: BILI_PALETTE.light.text3,
+        caretColor: BILI_PALETTE.brandPink,
+        border: `1px solid ${BILI_PALETTE.light.border}`,
+        borderHover: `1px solid ${BILI_PALETTE.brandPinkHover}`,
+        borderFocus: `1px solid ${BILI_PALETTE.brandPink}`,
+        boxShadowFocus: '0 0 0 2px rgba(255, 102, 153, 0.2)'
+    },
+    Switch: {
+        railColor: BILI_PALETTE.light.rail,
+        railColorActive: BILI_PALETTE.brandPink,
+        boxShadowFocus: '0 0 0 2px rgba(255, 102, 153, 0.2)'
+    },
+    Checkbox: {
+        colorChecked: BILI_PALETTE.brandPink,
+        borderChecked: `1px solid ${BILI_PALETTE.brandPink}`,
+        borderFocus: `1px solid ${BILI_PALETTE.brandPink}`,
+        boxShadowFocus: '0 0 0 2px rgba(255, 102, 153, 0.2)',
+        checkMarkColor: '#FFFFFF'
+    },
+    Tabs: {
+        tabColor: BILI_PALETTE.light.siderBg,
+        tabBorderColor: BILI_PALETTE.light.border,
+        tabTextColorCard: BILI_PALETTE.light.text2,
+        tabTextColorHoverCard: BILI_PALETTE.brandPink,
+        tabTextColorActiveCard: BILI_PALETTE.brandPink,
+        barColor: BILI_PALETTE.brandPink
+    },
+    Button: {
+        border: `1px solid ${BILI_PALETTE.light.border}`,
+        textColor: BILI_PALETTE.light.text2,
+        textColorHover: BILI_PALETTE.brandPink,
+        textColorPressed: BILI_PALETTE.brandPinkPressed,
+        textColorFocus: BILI_PALETTE.brandPink,
+        borderHover: `1px solid ${BILI_PALETTE.brandPinkHover}`,
+        borderPressed: `1px solid ${BILI_PALETTE.brandPinkPressed}`,
+        borderFocus: `1px solid ${BILI_PALETTE.brandPink}`
+    },
+    Dialog: {
+        color: BILI_PALETTE.light.bodyBg,
+        border: `1px solid ${BILI_PALETTE.light.border}`,
+        titleTextColor: BILI_PALETTE.light.text1,
+        textColor: BILI_PALETTE.light.text2
+    },
+    Popover: {
+        color: BILI_PALETTE.light.popoverBg,
+        textColor: BILI_PALETTE.light.text2
+    },
+    Notification: {
+        color: BILI_PALETTE.light.popoverBg,
+        headerTextColor: BILI_PALETTE.light.text1,
+        textColor: BILI_PALETTE.light.text2
+    },
+    Message: {
+        color: BILI_PALETTE.light.popoverBg,
+        colorInfo: BILI_PALETTE.light.popoverBg,
+        colorSuccess: BILI_PALETTE.light.popoverBg,
+        colorWarning: BILI_PALETTE.light.popoverBg,
+        colorError: BILI_PALETTE.light.popoverBg,
+        colorLoading: BILI_PALETTE.light.popoverBg,
+        textColor: BILI_PALETTE.light.text1,
+        textColorInfo: BILI_PALETTE.light.text1,
+        textColorSuccess: BILI_PALETTE.light.text1,
+        textColorWarning: BILI_PALETTE.light.text1,
+        textColorError: BILI_PALETTE.light.text1,
+        textColorLoading: BILI_PALETTE.light.text1
+    }
+}
+
+export const biliDarkThemeOverrides: GlobalThemeOverrides = {
+    common: {
+        primaryColor: BILI_PALETTE.brandPink,
+        primaryColorHover: BILI_PALETTE.brandPinkHover,
+        primaryColorPressed: BILI_PALETTE.brandPinkPressed,
+        primaryColorSuppl: BILI_PALETTE.brandPink,
+        infoColor: BILI_PALETTE.infoBlue,
+        infoColorHover: BILI_PALETTE.infoBlueHover,
+        infoColorPressed: BILI_PALETTE.infoBluePressed,
+        infoColorSuppl: BILI_PALETTE.infoBlue,
+        successColor: BILI_PALETTE.success,
+        successColorHover: BILI_PALETTE.successHover,
+        successColorPressed: BILI_PALETTE.successPressed,
+        successColorSuppl: BILI_PALETTE.success,
+        warningColor: BILI_PALETTE.warningDark,
+        warningColorHover: BILI_PALETTE.warningDarkHover,
+        warningColorPressed: BILI_PALETTE.warningDarkPressed,
+        warningColorSuppl: BILI_PALETTE.warningDark,
+        errorColor: BILI_PALETTE.error,
+        errorColorHover: BILI_PALETTE.errorHover,
+        errorColorPressed: BILI_PALETTE.errorPressed,
+        errorColorSuppl: BILI_PALETTE.error,
+        bodyColor: BILI_PALETTE.dark.bodyBg,
+        cardColor: BILI_PALETTE.dark.siderBg,
+        modalColor: BILI_PALETTE.dark.bodyBg,
+        popoverColor: BILI_PALETTE.dark.popoverBg,
+        tableColor: BILI_PALETTE.dark.bodyBg,
+        inputColor: BILI_PALETTE.dark.inputBg,
+        inputColorDisabled: BILI_PALETTE.dark.inputDisabledBg,
+        tabColor: BILI_PALETTE.dark.siderBg,
+        actionColor: BILI_PALETTE.dark.siderBg,
+        hoverColor: BILI_PALETTE.dark.hoverBg,
+        pressedColor: BILI_PALETTE.dark.pressedBg,
+        borderColor: BILI_PALETTE.dark.border,
+        dividerColor: BILI_PALETTE.dark.divider,
+        railColor: BILI_PALETTE.dark.rail,
+        textColor1: BILI_PALETTE.dark.text1,
+        textColor2: BILI_PALETTE.dark.text2,
+        textColor3: BILI_PALETTE.dark.text3,
+        textColorDisabled: BILI_PALETTE.dark.disabled,
+        placeholderColor: BILI_PALETTE.dark.placeholder,
+        placeholderColorDisabled: BILI_PALETTE.dark.disabled,
+        iconColor: BILI_PALETTE.dark.text2,
+        iconColorHover: BILI_PALETTE.dark.text1,
+        iconColorPressed: BILI_PALETTE.dark.text1,
+        iconColorDisabled: BILI_PALETTE.dark.disabled,
+        closeIconColor: BILI_PALETTE.dark.text2,
+        closeIconColorHover: BILI_PALETTE.dark.text1,
+        closeIconColorPressed: BILI_PALETTE.dark.text1,
+        closeColorHover: BILI_PALETTE.dark.hoverBg,
+        closeColorPressed: BILI_PALETTE.dark.pressedBg,
+        borderRadius: '6px',
+        borderRadiusSmall: '4px',
+        boxShadow2: '0 6px 20px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.28)',
+        boxShadow3: BILI_PALETTE.dark.modalShadow
+    },
+    Layout: {
+        color: BILI_PALETTE.dark.bodyBg,
+        siderColor: BILI_PALETTE.dark.siderBg,
+        siderBorderColor: BILI_PALETTE.dark.divider,
+        siderToggleButtonColor: BILI_PALETTE.dark.popoverBg,
+        siderToggleButtonBorder: `1px solid ${BILI_PALETTE.dark.border}`,
+        siderToggleButtonIconColor: BILI_PALETTE.dark.text2,
+        textColor: BILI_PALETTE.dark.text2
+    },
+    Menu: {
+        itemColorHover: BILI_PALETTE.dark.hoverBg,
+        itemColorActive: 'rgba(255, 102, 153, 0.16)',
+        itemColorActiveHover: 'rgba(255, 102, 153, 0.22)',
+        itemColorActiveCollapsed: 'rgba(255, 102, 153, 0.16)',
+        itemTextColor: BILI_PALETTE.dark.text2,
+        itemTextColorHover: BILI_PALETTE.dark.text1,
+        itemTextColorActive: BILI_PALETTE.brandPink,
+        itemTextColorActiveHover: BILI_PALETTE.brandPink,
+        itemIconColor: BILI_PALETTE.dark.text2,
+        itemIconColorHover: BILI_PALETTE.dark.text1,
+        itemIconColorActive: BILI_PALETTE.brandPink,
+        itemIconColorActiveHover: BILI_PALETTE.brandPink,
+        itemIconColorCollapsed: BILI_PALETTE.dark.text2
+    },
+    PageHeader: {
+        titleTextColor: BILI_PALETTE.dark.text1,
+        subtitleTextColor: BILI_PALETTE.dark.text1
+    },
+    Input: {
+        color: BILI_PALETTE.dark.inputBg,
+        colorHover: BILI_PALETTE.dark.inputBg,
+        colorFocus: BILI_PALETTE.dark.inputBg,
+        colorDisabled: BILI_PALETTE.dark.inputDisabledBg,
+        textColor: BILI_PALETTE.dark.text1,
+        placeholderColor: BILI_PALETTE.dark.placeholder,
+        caretColor: BILI_PALETTE.brandPink,
+        border: `1px solid ${BILI_PALETTE.dark.inputBorder}`,
+        borderDisabled: `1px solid ${BILI_PALETTE.dark.divider}`,
+        borderHover: `1px solid ${BILI_PALETTE.brandPinkHover}`,
+        borderFocus: `1px solid ${BILI_PALETTE.brandPink}`,
+        boxShadowFocus: '0 0 0 2px rgba(255, 102, 153, 0.24)'
+    },
+    Switch: {
+        railColor: BILI_PALETTE.dark.rail,
+        railColorActive: BILI_PALETTE.brandPink,
+        boxShadowFocus: '0 0 0 2px rgba(255, 102, 153, 0.24)'
+    },
+    Checkbox: {
+        color: 'transparent',
+        colorChecked: BILI_PALETTE.brandPink,
+        border: `1px solid ${BILI_PALETTE.dark.border}`,
+        borderChecked: `1px solid ${BILI_PALETTE.brandPink}`,
+        borderFocus: `1px solid ${BILI_PALETTE.brandPink}`,
+        boxShadowFocus: '0 0 0 2px rgba(255, 102, 153, 0.24)',
+        checkMarkColor: '#FFFFFF'
+    },
+    Tabs: {
+        tabColor: BILI_PALETTE.dark.siderBg,
+        tabBorderColor: BILI_PALETTE.dark.divider,
+        tabTextColorCard: BILI_PALETTE.dark.text2,
+        tabTextColorHoverCard: BILI_PALETTE.brandPink,
+        tabTextColorActiveCard: BILI_PALETTE.brandPink,
+        barColor: BILI_PALETTE.brandPink
+    },
+    Button: {
+        border: `1px solid ${BILI_PALETTE.dark.border}`,
+        textColor: BILI_PALETTE.dark.text2,
+        textColorHover: BILI_PALETTE.brandPink,
+        textColorPressed: BILI_PALETTE.brandPinkPressed,
+        textColorFocus: BILI_PALETTE.brandPink,
+        borderHover: `1px solid ${BILI_PALETTE.brandPinkHover}`,
+        borderPressed: `1px solid ${BILI_PALETTE.brandPinkPressed}`,
+        borderFocus: `1px solid ${BILI_PALETTE.brandPink}`,
+        textColorPrimary: '#FFFFFF',
+        textColorHoverPrimary: '#FFFFFF',
+        textColorPressedPrimary: '#FFFFFF',
+        textColorFocusPrimary: '#FFFFFF',
+        textColorDisabledPrimary: '#FFFFFF',
+        textColorInfo: '#FFFFFF',
+        textColorHoverInfo: '#FFFFFF',
+        textColorPressedInfo: '#FFFFFF',
+        textColorFocusInfo: '#FFFFFF',
+        textColorDisabledInfo: '#FFFFFF',
+        textColorSuccess: '#FFFFFF',
+        textColorHoverSuccess: '#FFFFFF',
+        textColorPressedSuccess: '#FFFFFF',
+        textColorFocusSuccess: '#FFFFFF',
+        textColorDisabledSuccess: '#FFFFFF',
+        textColorWarning: '#FFFFFF',
+        textColorHoverWarning: '#FFFFFF',
+        textColorPressedWarning: '#FFFFFF',
+        textColorFocusWarning: '#FFFFFF',
+        textColorDisabledWarning: '#FFFFFF',
+        textColorError: '#FFFFFF',
+        textColorHoverError: '#FFFFFF',
+        textColorPressedError: '#FFFFFF',
+        textColorFocusError: '#FFFFFF',
+        textColorDisabledError: '#FFFFFF'
+    },
+    Dialog: {
+        color: BILI_PALETTE.dark.bodyBg,
+        border: `1px solid ${BILI_PALETTE.dark.border}`,
+        titleTextColor: BILI_PALETTE.dark.text1,
+        textColor: BILI_PALETTE.dark.text2
+    },
+    Popover: {
+        color: BILI_PALETTE.dark.popoverBg,
+        textColor: BILI_PALETTE.dark.text1
+    },
+    Notification: {
+        color: BILI_PALETTE.dark.popoverBg,
+        headerTextColor: BILI_PALETTE.dark.text1,
+        textColor: BILI_PALETTE.dark.text2
+    },
+    Message: {
+        color: BILI_PALETTE.dark.popoverBg,
+        colorInfo: BILI_PALETTE.dark.popoverBg,
+        colorSuccess: BILI_PALETTE.dark.popoverBg,
+        colorWarning: BILI_PALETTE.dark.popoverBg,
+        colorError: BILI_PALETTE.dark.popoverBg,
+        colorLoading: BILI_PALETTE.dark.popoverBg,
+        textColor: BILI_PALETTE.dark.text1,
+        textColorInfo: BILI_PALETTE.dark.text1,
+        textColorSuccess: BILI_PALETTE.dark.text1,
+        textColorWarning: BILI_PALETTE.dark.text1,
+        textColorError: BILI_PALETTE.dark.text1,
+        textColorLoading: BILI_PALETTE.dark.text1
+    }
+}
+
+export const getBiliThemeOverrides = (theme: BiliThemeMode): GlobalThemeOverrides =>
+    theme === 'dark' ? biliDarkThemeOverrides : biliLightThemeOverrides
+
+export const getBiliThemeConfig = (
+    theme: BiliThemeMode
+): { theme: GlobalTheme; themeOverrides: GlobalThemeOverrides } => ({
+    theme: theme === 'dark' ? darkTheme : lightTheme,
+    themeOverrides: getBiliThemeOverrides(theme)
+})

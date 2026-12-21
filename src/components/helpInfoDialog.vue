@@ -3,6 +3,7 @@ import { NIcon, useDialog } from 'naive-ui'
 import _ from 'lodash'
 import { HelpInfoItem } from '@/types'
 import spHelpInfo from '@/utils/ui/helpInfo'
+import { BILI_PALETTE } from '@/utils/ui/theme'
 
 const dialog = useDialog()
 const props = defineProps<{
@@ -20,10 +21,10 @@ const openDialog = () => {
 </script>
 
 <template>
-    <n-icon @click="openDialog">
+    <n-icon style="cursor: pointer" @click="openDialog">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
             <path
-                fill="#3B88C3"
+                :fill="BILI_PALETTE.infoBlue"
                 d="M0 4c0-2.209 1.791-4 4-4h28c2.209 0 4 1.791 4 4v28c0 2.209-1.791 4-4 4H4c-2.209 0-4-1.791-4-4V4z"
             />
             <path

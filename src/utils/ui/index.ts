@@ -1,9 +1,10 @@
-import { createDiscreteApi, darkTheme, lightTheme } from 'naive-ui'
+import { createDiscreteApi } from 'naive-ui'
 import type { ConfigProviderProps } from 'naive-ui'
 import { computed } from 'vue'
 import { useUIStore } from '@/stores/useUIStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { modulesConfig, roomInfoItem } from '@/types'
+import { getBiliThemeConfig } from './theme'
 
 type RunningSpamer = '文字' | '表情' | '收藏'
 
@@ -26,9 +27,9 @@ export const useDiscreteAPI = <T extends ('message' | 'dialog' | 'notification' 
 
     const uiStore = useUIStore()
 
-    const discreteAPIConfig = computed<ConfigProviderProps>(() => ({
-        theme: uiStore.uiConfig.theme === 'dark' ? darkTheme : lightTheme
-    }))
+    const discreteAPIConfig = computed<ConfigProviderProps>(() =>
+        getBiliThemeConfig(uiStore.uiConfig.theme)
+    )
 
     const options = {
         configProviderProps: discreteAPIConfig

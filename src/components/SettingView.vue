@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NPageHeader, NFlex, NSwitch, NButton } from 'naive-ui'
+import { NPageHeader, NFlex, NSwitch, NButton, NText } from 'naive-ui'
 import InfoDialog from './helpInfoDialog.vue'
 import { useModuleStore } from '@/stores/useModuleStore'
 import checkUpdate from '@/modules/Setting/autoCheckUpdate'
@@ -52,8 +52,8 @@ const handleDanmakuModeChange = () => {
                 " />保持独轮车开关状态<InfoDialog id="SettingView.saveSpamerStatus"
         /></n-flex>
         <n-flex v-if="showSavedRooms" align="center" :wrap="true">
-            <span style="color: #909399; font-size: 12px; white-space: nowrap"
-                >已开启的直播间（点击可移除保持，刷新生效）：</span
+            <n-text depth="3" style="font-size: 12px; white-space: nowrap"
+                >已开启的直播间（点击可移除保持，刷新生效）：</n-text
             >
             <n-button
                 v-for="entry in savedRoomEntries"

@@ -1,8 +1,9 @@
 import { h, render, Fragment } from 'vue'
-import { NButton, NIcon, NConfigProvider, lightTheme, darkTheme } from 'naive-ui'
+import { NButton, NIcon, NConfigProvider } from 'naive-ui'
 import { dq } from '@/utils/dom'
 import { BILIAPI } from '@/utils/bili'
 import { useDiscreteAPI } from '@/utils/ui'
+import { BILI_PALETTE, getBiliThemeConfig } from '@/utils/ui/theme'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useUIStore } from '@/stores/useUIStore'
 import PlusIcon from './assets/PlusIcon.svg?component'
@@ -86,17 +87,22 @@ class danmakuModules extends BaseModule {
         btnContainer.style.cssText = 'display: inline-block; vertical-align: middle;'
         msgEle.after(btnContainer)
 
+        const { theme, themeOverrides } = getBiliThemeConfig(useUIStore().uiConfig.theme)
         render(
             h(
                 NConfigProvider,
                 {
-                    theme: useUIStore().uiConfig.theme === 'dark' ? darkTheme : lightTheme,
+                    theme,
                     themeOverrides: {
+                        ...themeOverrides,
                         Button: {
-                            textColorHover: '#409eff',
-                            textColorFocus: '#409eff',
-                            textColorTextHover: '#409eff',
-                            textColorTextFocus: '#409eff'
+                            ...themeOverrides.Button,
+                            textColorHover: BILI_PALETTE.infoBlue,
+                            textColorFocus: BILI_PALETTE.infoBlue,
+                            textColorPressed: BILI_PALETTE.infoBluePressed,
+                            textColorTextHover: BILI_PALETTE.infoBlue,
+                            textColorTextFocus: BILI_PALETTE.infoBlue,
+                            textColorTextPressed: BILI_PALETTE.infoBluePressed
                         }
                     },
                     style: { marginLeft: '2px', paddingTop: '5px' }
@@ -147,7 +153,7 @@ class danmakuModules extends BaseModule {
                     dmRepeat.classList.add('dm-repeat')
 
                     const ATag = document.createElement('a')
-                    ATag.style.color = '#23ade5'
+                    ATag.style.color = BILI_PALETTE.infoBlue
                     ATag.innerText = '弹幕+1'
 
                     dmRepeat.appendChild(ATag)
@@ -162,7 +168,7 @@ class danmakuModules extends BaseModule {
                     danmakuCopy.classList.add('danmaku-copy')
 
                     const ATag = document.createElement('a')
-                    ATag.style.color = '#23ade5'
+                    ATag.style.color = BILI_PALETTE.infoBlue
                     ATag.innerText = '弹幕复制'
 
                     danmakuCopy.appendChild(ATag)
