@@ -1,13 +1,51 @@
 import { defineStore } from 'pinia'
 import { reactive, watch } from 'vue'
 import _ from 'lodash'
-import mitt from 'mitt'
-import { modulesConfig, moduleEmitter } from '@/types'
+import { modulesConfig } from '@/types'
 import Storage from '@/utils/storage'
+
+export type SpamerMode = 'TextSpam' | 'EmotionSpam' | 'Favorites'
+export type UpdateCheckType = 'auto' | 'manual'
+
+export interface SpamerHandler {
+    start: () => void | Promise<void>
+    stop: () => void
+}
+
+export type CheckUpdateHandler = (updateType: UpdateCheckType) => Promise<void>
 
 export const useModuleStore = defineStore('modules', () => {
     const moduleConfig: modulesConfig = reactive(Storage.getModuleConfig())
-    const emitter = mitt<moduleEmitter>()
+    const spamerHandlers = new Map<SpamerMode, SpamerHandler>()
+    let checkUpdateHandler: CheckUpdateHandler | null = null
+
+    const registerSpamer = (mode: SpamerMode, handler: SpamerHandler) => {
+        spamerHandlers.set(mode, handler)
+    }
+
+    const startSpamer = (mode: SpamerMode) => {
+        const handler = spamerHandlers.get(mode)
+        if (!handler) return
+        void handler.start()
+    }
+
+    const stopSpamer = (mode: SpamerMode) => {
+        const handler = spamerHandlers.get(mode)
+        if (handler) {
+            handler.stop()
+        } else {
+            moduleConfig[mode].enable = false
+        }
+    }
+
+    const registerCheckUpdate = (handler: CheckUpdateHandler) => {
+        checkUpdateHandler = handler
+    }
+
+    const checkUpdate = async (updateType: UpdateCheckType): Promise<void> => {
+        if (!checkUpdateHandler) return
+        await checkUpdateHandler(updateType)
+    }
 
     const updateSaveSpamerStatusList = (
         roomId: number | undefined,
@@ -49,5 +87,13 @@ export const useModuleStore = defineStore('modules', () => {
         )
     )
 
-    return { moduleConfig, emitter, updateSaveSpamerStatusList }
+    return {
+        moduleConfig,
+        updateSaveSpamerStatusList,
+        registerSpamer,
+        startSpamer,
+        stopSpamer,
+        registerCheckUpdate,
+        checkUpdate
+    }
 })

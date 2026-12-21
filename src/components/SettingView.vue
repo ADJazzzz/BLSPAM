@@ -3,10 +3,8 @@ import { computed } from 'vue'
 import { NPageHeader, NFlex, NSwitch, NButton, NText } from 'naive-ui'
 import InfoDialog from './helpInfoDialog.vue'
 import { useModuleStore } from '@/stores/useModuleStore'
-import checkUpdate from '@/modules/Setting/autoCheckUpdate'
 
 const moduleStore = useModuleStore()
-const manualCheckUpdate = new checkUpdate('ManualCheckUpdate')
 
 const moduleLabelMap: Record<string, string> = {
     TextSpam: '文字独轮车',
@@ -98,7 +96,7 @@ const handleDanmakuModeChange = () => {
                 secondary
                 round
                 type="primary"
-                @click="manualCheckUpdate.CheckUpdate('manual')"
+                @click="moduleStore.checkUpdate('manual')"
                 >检测更新</n-button
             ></n-flex
         >

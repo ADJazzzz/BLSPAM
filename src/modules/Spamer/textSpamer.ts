@@ -24,6 +24,7 @@ class TextSpamer extends BaseModule {
     private favoritesConfig = this.moduleStore.moduleConfig.Favorites
     private timeoutId: NodeJS.Timeout | null = null
     private timeLimitId: NodeJS.Timeout | null = null
+    private runGeneration = 0
 
     private get roomId(): number | undefined {
         return useBiliStore().BilibiliLive?.ROOMID
@@ -107,16 +108,23 @@ class TextSpamer extends BaseModule {
         timeintervalMin: number,
         timeintervalMax: number,
         randomize: boolean,
-        config: SpamConfig
+        config: SpamConfig,
+        generation: number
     ): void {
         let currentIndex = 0
 
         const sendNext = async () => {
+            if (generation !== this.runGeneration) return
             if (!config.enable) {
                 this.cleanUP()
                 return
             }
             await this.sendMsg(msgs[currentIndex], roomid)
+            if (generation !== this.runGeneration) return
+            if (!config.enable) {
+                this.cleanUP()
+                return
+            }
             currentIndex = (currentIndex + 1) % msgs.length
 
             const delay = randomize
@@ -130,8 +138,13 @@ class TextSpamer extends BaseModule {
 
     private async startTextSpam(): Promise<void> {
         this.cleanUP()
-        if (!this.roomId) return
+        const generation = ++this.runGeneration
+        if (!this.roomId) {
+            this.textConfig.enable = false
+            return
+        }
 
+        this.textConfig.enable = true
         const msgs = this.splitAndSliceDanmaku(this.textConfig.msg)
         const timeintervalMin = this.formatTime(this.textConfig.timeinterval)
         const timeintervalMax = this.formatTime(this.textConfig.timeintervalMax)
@@ -143,11 +156,13 @@ class TextSpamer extends BaseModule {
             timeintervalMin,
             timeintervalMax,
             this.textConfig.randomize,
-            this.textConfig
+            this.textConfig,
+            generation
         )
 
         if (timelimit > 0) {
             this.timeLimitId = setTimeout(() => {
+                if (generation !== this.runGeneration) return
                 this.stop('text')
             }, timelimit)
         }
@@ -155,15 +170,24 @@ class TextSpamer extends BaseModule {
 
     private async startFavoritesSpam(): Promise<void> {
         this.cleanUP()
-        if (!this.roomId) return
+        const generation = ++this.runGeneration
+        if (!this.roomId) {
+            this.favoritesConfig.enable = false
+            return
+        }
 
         const enabledPanels = this.getEnabledPanelsInOrder()
-        if (enabledPanels.length === 0) return
+        if (enabledPanels.length === 0) {
+            this.favoritesConfig.enable = false
+            return
+        }
 
+        this.favoritesConfig.enable = true
         const msgIndices = new Array(enabledPanels.length).fill(0)
         let panelIndex = 0
 
         const sendNext = async () => {
+            if (generation !== this.runGeneration) return
             if (!this.favoritesConfig.enable) {
                 this.cleanUP()
                 return
@@ -173,6 +197,11 @@ class TextSpamer extends BaseModule {
             if (panel.msgs.length > 0) {
                 const msgIndex = msgIndices[panelIndex]
                 await this.sendMsg(panel.msgs[msgIndex], this.roomId!)
+                if (generation !== this.runGeneration) return
+                if (!this.favoritesConfig.enable) {
+                    this.cleanUP()
+                    return
+                }
                 msgIndices[panelIndex] = (msgIndex + 1) % panel.msgs.length
             }
 
@@ -198,22 +227,27 @@ class TextSpamer extends BaseModule {
         this.timeoutId = setTimeout(sendNext, firstDelay)
     }
 
+    public start(area: SpamArea): void {
+        if (area === 'text') {
+            void this.startTextSpam()
+        } else {
+            void this.startFavoritesSpam()
+        }
+    }
+
     public stop(area: SpamArea): void {
         const config = area === 'text' ? this.textConfig : this.favoritesConfig
         const log = area === 'text' ? '文字独轮车已停止' : '收藏夹独轮车已停止'
 
+        this.runGeneration++
         config.enable = false
         this.cleanUP()
         this.logger.log(log)
     }
 
     public async run(): Promise<void> {
-        this.moduleStore.emitter.off('TextSpam')
-        this.moduleStore.emitter.off('Favorites')
+        this.runGeneration++
         this.cleanUP()
-
-        this.moduleStore.emitter.on('TextSpam', () => this.startTextSpam())
-        this.moduleStore.emitter.on('Favorites', () => this.startFavoritesSpam())
     }
 }
 

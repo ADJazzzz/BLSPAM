@@ -1,6 +1,9 @@
 import { useBiliStore } from '@/stores/useBiliStore'
+import type { SpamerMode } from '@/stores/useModuleStore'
 import { useDiscreteAPI } from '@/utils/ui'
 import BaseModule from '../BaseModule'
+
+const SPAMER_MODES = new Set<string>(['TextSpam', 'EmotionSpam', 'Favorites'])
 
 class SaveSpamerStatus extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.saveSpamerStatus
@@ -42,7 +45,9 @@ class SaveSpamerStatus extends BaseModule {
 
             setTimeout(() => {
                 for (const module of modulesToRestore) {
-                    ;(this.moduleStore.emitter.emit as any)(module, { module })
+                    if (SPAMER_MODES.has(module)) {
+                        this.moduleStore.startSpamer(module as SpamerMode)
+                    }
                 }
 
                 const { notification } = useDiscreteAPI(['notification'])

@@ -22,14 +22,12 @@ import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { getDanmakuLength } from '@/utils/danmaku'
-import stop from '@/modules/Spamer/textSpamer'
 
 const moduleStore = useModuleStore()
 const uiStore = useUIStore()
 const biliStore = useBiliStore()
 const message = useMessage()
 const dialog = useDialog()
-const favStop = new stop('StopFavoritesSpamer')
 
 const handleTabsValueUpdate = (value: number) => {
     moduleStore.moduleConfig.Favorites.favoritesTabsValue = value
@@ -123,8 +121,7 @@ const handleStartSpamer = () => {
     }
 
     uiStore.uiConfig.isShowPanel = false
-    moduleStore.moduleConfig.Favorites.enable = true
-    moduleStore.emitter.emit('Favorites', { module: 'Favorites' })
+    moduleStore.startSpamer('Favorites')
     moduleStore.updateSaveSpamerStatusList(
         biliStore.BilibiliLive?.ROOMID,
         'Favorites',
@@ -133,7 +130,7 @@ const handleStartSpamer = () => {
     )
 }
 const handleStopSpamer = () => {
-    favStop.stop('favorites')
+    moduleStore.stopSpamer('Favorites')
     moduleStore.updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'Favorites', false)
 }
 const handleEnableToggle = (value: boolean, key: number) => {

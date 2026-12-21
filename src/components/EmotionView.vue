@@ -19,13 +19,11 @@ import {
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
-import stop from '@/modules/Spamer/emotionSpamer'
 
 const biliStore = useBiliStore()
 const moduleStore = useModuleStore()
 const uiStore = useUIStore()
 const message = useMessage()
-const emStop = new stop('StopEmotionSpamer')
 
 const allEmotionPackages = computed(() =>
     biliStore.emotionData.filter((data) => data.pkg_id !== 100)
@@ -117,10 +115,7 @@ const handleStartSpamer = () => {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
         uiStore.uiConfig.isShowPanel = false
-        moduleStore.moduleConfig.EmotionSpam.enable = true
-        moduleStore.emitter.emit('EmotionSpam', {
-            module: 'EmotionSpam'
-        })
+        moduleStore.startSpamer('EmotionSpam')
         moduleStore.updateSaveSpamerStatusList(
             currentRoomID.value ?? undefined,
             'EmotionSpam',
@@ -130,7 +125,7 @@ const handleStartSpamer = () => {
     }
 }
 const handleStopSpamer = () => {
-    emStop.stop()
+    moduleStore.stopSpamer('EmotionSpam')
     moduleStore.updateSaveSpamerStatusList(currentRoomID.value ?? undefined, 'EmotionSpam', false)
 }
 

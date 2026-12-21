@@ -6,6 +6,8 @@ import BaseModule from '../BaseModule'
 class EmotionSpamer extends BaseModule {
     config = this.moduleStore.moduleConfig.EmotionSpam
     private timeoutId: NodeJS.Timeout | null = null
+    private timeLimitId: NodeJS.Timeout | null = null
+    private runGeneration = 0
 
     private formatTime(time: number): number {
         return time * 1000
@@ -23,16 +25,21 @@ class EmotionSpamer extends BaseModule {
             clearTimeout(this.timeoutId)
             this.timeoutId = null
         }
+        if (this.timeLimitId) {
+            clearTimeout(this.timeLimitId)
+            this.timeLimitId = null
+        }
     }
 
-    private async cycleSendEmotion(
+    private cycleSendEmotion(
         emotions: string[],
         roomid: number,
         timeintervalMin: number,
         timeintervalMax: number,
         timelimit: number,
-        randomize: boolean
-    ): Promise<void> {
+        randomize: boolean,
+        generation: number
+    ): void {
         let currentIndex = 0
 
         const sendEmotion = async (emotion: string) => {
@@ -58,60 +65,75 @@ class EmotionSpamer extends BaseModule {
         }
 
         const sendNextEmotion = async () => {
-            if (this.config.enable) {
-                if (currentIndex < emotions.length) {
-                    await sendEmotion(emotions[currentIndex])
-                    currentIndex++
-                }
-                if (currentIndex >= emotions.length) {
-                    currentIndex = 0
-                }
-                const delay = randomize
-                    ? this.getRandomInterval(timeintervalMin, timeintervalMax)
-                    : timeintervalMin
-                this.timeoutId = setTimeout(sendNextEmotion, delay)
-            } else {
+            if (generation !== this.runGeneration) return
+            if (!this.config.enable) {
                 this.cleanUP()
+                return
             }
+
+            if (currentIndex < emotions.length) {
+                await sendEmotion(emotions[currentIndex])
+                if (generation !== this.runGeneration) return
+                if (!this.config.enable) {
+                    this.cleanUP()
+                    return
+                }
+                currentIndex++
+            }
+            if (currentIndex >= emotions.length) {
+                currentIndex = 0
+            }
+            const delay = randomize
+                ? this.getRandomInterval(timeintervalMin, timeintervalMax)
+                : timeintervalMin
+            this.timeoutId = setTimeout(sendNextEmotion, delay)
         }
 
-        await sendNextEmotion()
+        void sendNextEmotion()
 
-        if (timelimit !== 0) {
-            setTimeout(() => {
-                this.config.enable = false
-                this.cleanUP()
-                this.logger.log('表情独轮车已停止')
+        if (timelimit > 0) {
+            this.timeLimitId = setTimeout(() => {
+                if (generation !== this.runGeneration) return
+                this.stop()
             }, timelimit)
         }
     }
 
+    public start(): void {
+        this.cleanUP()
+        const generation = ++this.runGeneration
+        const roomid = useBiliStore().BilibiliLive?.ROOMID
+        if (!roomid) {
+            this.config.enable = false
+            return
+        }
+
+        this.config.enable = true
+        const formattedTimeIntervalMin = this.formatTime(this.config.timeinterval)
+        const formattedTimeIntervalMax = this.formatTime(this.config.timeintervalMax)
+        const formattedTime = this.formatTime(this.config.timelimit)
+        const msg = this.config.msgByRoom[String(roomid)] ?? []
+        this.cycleSendEmotion(
+            msg,
+            roomid,
+            formattedTimeIntervalMin,
+            formattedTimeIntervalMax,
+            formattedTime,
+            this.config.randomize,
+            generation
+        )
+    }
+
     public stop(): void {
+        this.runGeneration++
         this.config.enable = false
         this.cleanUP()
         this.logger.log('表情独轮车已停止')
     }
 
     public async run(): Promise<void> {
-        this.moduleStore.emitter.off('EmotionSpam')
+        this.runGeneration++
         this.cleanUP()
-        this.moduleStore.emitter.on('EmotionSpam', async () => {
-            const roomid = useBiliStore().BilibiliLive?.ROOMID
-            const formattedTimeIntervalMin = this.formatTime(this.config.timeinterval)
-            const formattedTimeIntervalMax = this.formatTime(this.config.timeintervalMax)
-            const formattedTime = this.formatTime(this.config.timelimit)
-            if (roomid) {
-                const msg = this.config.msgByRoom[String(roomid)] ?? []
-                await this.cycleSendEmotion(
-                    msg,
-                    roomid,
-                    formattedTimeIntervalMin,
-                    formattedTimeIntervalMax,
-                    formattedTime,
-                    this.config.randomize
-                )
-            }
-        })
     }
 }
 

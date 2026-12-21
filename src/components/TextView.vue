@@ -18,13 +18,11 @@ import { useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { getDanmakuLength } from '@/utils/danmaku'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
-import stop from '@/modules/Spamer/textSpamer'
 
 const uiStore = useUIStore()
 const moduleStore = useModuleStore()
 const biliStore = useBiliStore()
 const message = useMessage()
-const tStop = new stop('StopTextSpamer')
 
 const handleStartSpamer = () => {
     if (
@@ -47,10 +45,7 @@ const handleStartSpamer = () => {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
         uiStore.uiConfig.isShowPanel = false
-        moduleStore.moduleConfig.TextSpam.enable = true
-        moduleStore.emitter.emit('TextSpam', {
-            module: 'TextSpam'
-        })
+        moduleStore.startSpamer('TextSpam')
         moduleStore.updateSaveSpamerStatusList(
             biliStore.BilibiliLive?.ROOMID,
             'TextSpam',
@@ -60,7 +55,7 @@ const handleStartSpamer = () => {
     }
 }
 const handleStopSpamer = () => {
-    tStop.stop('text')
+    moduleStore.stopSpamer('TextSpam')
     moduleStore.updateSaveSpamerStatusList(biliStore.BilibiliLive?.ROOMID, 'TextSpam', false)
 }
 

@@ -2,6 +2,7 @@ import { NButton } from 'naive-ui'
 import { h } from 'vue'
 import { GM_xmlhttpRequest, GM_info, unsafeWindow } from '$'
 import { GitHubAPI } from '@/types'
+import type { UpdateCheckType } from '@/stores/useModuleStore'
 import BaseModule from '../BaseModule'
 import { useDiscreteAPI } from '@/utils/ui'
 
@@ -44,7 +45,7 @@ class checkUpdate extends BaseModule {
         return 0
     }
 
-    public async CheckUpdate(updateType: string) {
+    public async CheckUpdate(updateType: UpdateCheckType) {
         const currentVersion = this.getCurrentVersion()
         const getGitHubAPI: GitHubAPI.ReleasesLatest.Response = (await this.getLatestVersionRes())
             .response
