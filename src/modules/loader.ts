@@ -1,4 +1,5 @@
 import * as defaultModules from '@/modules/default'
+import Default_RoomPresence from '@/modules/default/roomPresence'
 import * as functionModules from '@/modules'
 import BaseModule from '@/modules/BaseModule'
 import { useModuleStore } from '@/stores/useModuleStore'
@@ -53,8 +54,9 @@ function registerControllers(): void {
 
 function loadDefaultModules(): Promise<void[]> {
     const promiseArray: Promise<void>[] = []
-    for (const [name, module] of Object.entries(defaultModules)) {
-        promiseArray.push(new module(name).run())
+    for (const [name, ModuleClass] of Object.entries(defaultModules)) {
+        const instance = getOrCreateModule<BaseModule>(name, ModuleClass)
+        promiseArray.push(Promise.resolve(instance.run()))
     }
     return Promise.all<Promise<void>[]>(promiseArray)
 }
@@ -101,6 +103,9 @@ async function loadFunctionModules(logger: Logger): Promise<void> {
 
 export async function loadModules(): Promise<void> {
     registerControllers()
+
+    const roomPresence = getOrCreateModule('Default_RoomPresence', Default_RoomPresence)
+    void roomPresence.run()
 
     const logger = new Logger('LoadModules')
     let errorCount = 0

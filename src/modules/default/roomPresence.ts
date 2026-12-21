@@ -1,5 +1,10 @@
 import { watch, type WatchStopHandle } from 'vue'
-import { GM_addValueChangeListener, GM_getValue, GM_setValue } from '$'
+import {
+    GM_addValueChangeListener,
+    GM_getValue,
+    GM_removeValueChangeListener,
+    GM_setValue
+} from '$'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useUIStore } from '@/stores/useUIStore'
@@ -87,13 +92,19 @@ class RoomPresence extends BaseModule {
                 if (this.remoteListenerAttached) return
                 if (typeof GM_addValueChangeListener !== 'function') return
                 this.remoteListenerAttached = true
-                GM_addValueChangeListener(
+                const listenerId = GM_addValueChangeListener(
                     ROOM_PRESENCE_STORAGE_KEY,
                     (_key, _oldValue, newValue, remote) => {
                         if (!remote) return
                         handler(newValue)
                     }
                 )
+                return () => {
+                    if (typeof GM_removeValueChangeListener === 'function') {
+                        GM_removeValueChangeListener(listenerId)
+                    }
+                    this.remoteListenerAttached = false
+                }
             })
         this.addPageExitListener =
             deps.addPageExitListener ??
