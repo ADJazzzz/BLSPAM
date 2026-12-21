@@ -1,43 +1,9 @@
 import _ from 'lodash'
 import { GM_getValue, GM_setValue } from '$'
 import defaultValues from './defaultValues'
-import { modulesConfig, uiConfig, roomInfoItem } from '@/types'
+import { modulesConfig, uiConfig } from '@/types'
 
 class Storage {
-    public static readonly roomInfoHeartbeatInterval = 5000
-    private static readonly roomInfoTTL = 15000
-
-    private static toRoomInfoItem(item: unknown): roomInfoItem | null {
-        if (!item || typeof item !== 'object') return null
-        const uname = (item as { uname?: string }).uname
-        const roomid = (item as { roomid?: number }).roomid
-        const statusText = (item as { statusText?: string }).statusText
-        const updateTime = (item as { updateTime?: number }).updateTime
-        if (typeof uname !== 'string' || uname.length === 0) return null
-        if (typeof roomid !== 'number' || !Number.isFinite(roomid)) return null
-        return {
-            uname,
-            roomid,
-            statusText:
-                typeof statusText === 'string' && statusText.length > 0 ? statusText : '闲置中',
-            updateTime:
-                typeof updateTime === 'number' && Number.isFinite(updateTime) ? updateTime : 0
-        }
-    }
-
-    private static normalizeRoomInfo(roomInfo: any): roomInfoItem[] {
-        if (!Array.isArray(roomInfo)) return []
-        return roomInfo
-            .map((item) => this.toRoomInfoItem(item))
-            .filter((item): item is roomInfoItem => item !== null)
-    }
-
-    public static cleanRoomInfo(roomInfo: any, now: number = Date.now()): roomInfoItem[] {
-        return this.normalizeRoomInfo(roomInfo).filter(
-            (item) => now - item.updateTime <= this.roomInfoTTL
-        )
-    }
-
     private static mergeConfigs(current_config_item: any, default_config_item: any): any {
         // 只保留默认配置中存在的键
         const cleanConfig = _.pick(current_config_item, Object.keys(default_config_item))
@@ -65,31 +31,12 @@ class Storage {
     }
 
     public static setUiConfig(uiConfig: uiConfig) {
-        GM_setValue('ui', {
-            ...uiConfig,
-            roomInfo: this.cleanRoomInfo(uiConfig.roomInfo)
-        })
+        GM_setValue('ui', uiConfig)
     }
 
     public static getUiConfig(): uiConfig {
         const currentUiConfig = GM_getValue('ui', {})
-        const mergedUiConfig = this.mergeConfigs(currentUiConfig, defaultValues.ui) as uiConfig
-        const roomInfo = this.cleanRoomInfo(mergedUiConfig.roomInfo)
-
-        if (
-            roomInfo.length !==
-            (Array.isArray(mergedUiConfig.roomInfo) ? mergedUiConfig.roomInfo.length : 0)
-        ) {
-            GM_setValue('ui', {
-                ...mergedUiConfig,
-                roomInfo
-            })
-        }
-
-        return {
-            ...mergedUiConfig,
-            roomInfo
-        }
+        return this.mergeConfigs(currentUiConfig, defaultValues.ui) as uiConfig
     }
 
     public static setModuleConfig(moduleConfig: modulesConfig) {

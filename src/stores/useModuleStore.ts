@@ -1,11 +1,24 @@
 import { defineStore } from 'pinia'
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import _ from 'lodash'
 import { modulesConfig, SpamerMode } from '@/types'
 import Storage from '@/utils/storage'
+import { getRoomStatusText } from '@/utils/ui/roomInfoFormat'
 
 export type { SpamerMode }
 export type UpdateCheckType = 'auto' | 'manual'
+
+export interface SpamerModeMeta {
+    key: SpamerMode
+    shortLabel: string
+    label: string
+}
+
+export const SPAMER_MODES: readonly SpamerModeMeta[] = [
+    { key: 'TextSpam', shortLabel: '文字', label: '文字独轮车' },
+    { key: 'EmotionSpam', shortLabel: '表情', label: '表情独轮车' },
+    { key: 'Favorites', shortLabel: '收藏', label: '收藏独轮车' }
+] as const
 
 export interface SpamerHandler {
     start: () => void | Promise<void>
@@ -16,11 +29,24 @@ export type CheckUpdateHandler = (updateType: UpdateCheckType) => Promise<void>
 
 export const useModuleStore = defineStore('modules', () => {
     const moduleConfig: modulesConfig = reactive(Storage.getModuleConfig())
-    const runningState = reactive<Record<SpamerMode, boolean>>({
-        TextSpam: false,
-        EmotionSpam: false,
-        Favorites: false
-    })
+    const runningState = reactive<Record<SpamerMode, boolean>>(
+        Object.fromEntries(SPAMER_MODES.map((m) => [m.key, false])) as Record<SpamerMode, boolean>
+    )
+    const runningModes = computed<SpamerMode[]>(() =>
+        SPAMER_MODES.filter((m) => runningState[m.key]).map((m) => m.key)
+    )
+    const isAnySpamerRunning = computed<boolean>(() => runningModes.value.length > 0)
+    const runningStatusText = computed<string>(() => getRoomStatusText(runningState, SPAMER_MODES))
+
+    const resetRunningStates = () => {
+        for (const { key } of SPAMER_MODES) {
+            runningState[key] = false
+        }
+    }
+
+    const getSpamerModeLabel = (mode: SpamerMode): string =>
+        SPAMER_MODES.find((m) => m.key === mode)?.label ?? mode
+
     const spamerHandlers = new Map<SpamerMode, SpamerHandler>()
     let checkUpdateHandler: CheckUpdateHandler | null = null
 
@@ -95,6 +121,11 @@ export const useModuleStore = defineStore('modules', () => {
     return {
         moduleConfig,
         runningState,
+        runningModes,
+        isAnySpamerRunning,
+        runningStatusText,
+        resetRunningStates,
+        getSpamerModeLabel,
         updateSaveSpamerStatusList,
         registerSpamer,
         startSpamer,

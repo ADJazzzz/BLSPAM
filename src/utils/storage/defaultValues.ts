@@ -10,8 +10,7 @@ export default {
         activeMenuIndex: 'TextView',
         isShowPanel: false,
         isCollapsed: true,
-        theme: 'light',
-        roomInfo: []
+        theme: 'light'
     },
     modules: {
         TextSpam: {

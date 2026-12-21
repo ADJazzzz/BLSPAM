@@ -1,13 +1,15 @@
 import type { SpamerMode, roomInfoItem } from '@/types'
 
-type RunningSpamer = '文字' | '表情' | '收藏'
+export interface SpamerModeLabel {
+    key: SpamerMode
+    shortLabel: string
+}
 
-export const getRoomStatusText = (runningState: Record<SpamerMode, boolean>): string => {
-    const running: RunningSpamer[] = []
-
-    if (runningState.TextSpam) running.push('文字')
-    if (runningState.EmotionSpam) running.push('表情')
-    if (runningState.Favorites) running.push('收藏')
+export const getRoomStatusText = (
+    runningState: Record<SpamerMode, boolean>,
+    modes: readonly SpamerModeLabel[]
+): string => {
+    const running = modes.filter((m) => runningState[m.key]).map((m) => m.shortLabel)
 
     if (running.length === 0) return '闲置中'
 

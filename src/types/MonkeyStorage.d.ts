@@ -48,7 +48,6 @@ interface uiConfig {
     isShowPanel: boolean
     isCollapsed: boolean
     theme: 'dark' | 'light'
-    roomInfo: roomInfoItem[]
 }
 
 type saveSpamerStatusListItem = {

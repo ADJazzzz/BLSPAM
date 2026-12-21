@@ -6,12 +6,6 @@ import { useModuleStore } from '@/stores/useModuleStore'
 
 const moduleStore = useModuleStore()
 
-const moduleLabelMap: Record<string, string> = {
-    TextSpam: '文字独轮车',
-    EmotionSpam: '表情独轮车',
-    Favorites: '收藏'
-}
-
 const savedRoomEntries = computed(() => {
     return moduleStore.moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
 })
@@ -63,7 +57,7 @@ const handleDanmakuModeChange = () => {
                 @click="handleRemoveRoom(entry.roomid)"
             >
                 {{ entry.uname }}({{ entry.roomid }})
-                {{ entry.modules.map((m) => moduleLabelMap[m] ?? m).join('、') }}
+                {{ entry.modules.map((m) => moduleStore.getSpamerModeLabel(m)).join('、') }}
             </n-button>
         </n-flex>
         <n-flex align="center"

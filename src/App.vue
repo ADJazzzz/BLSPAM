@@ -23,15 +23,15 @@ import PanelMenu from './components/PanelMenu.vue'
 import PanelContent from './components/PanelContent.vue'
 import Logger from './utils/logger'
 import { GM_addStyle } from '$'
-import { formatRoomInfoText, getRoomStatusText } from './utils/ui/roomInfoFormat'
+import { formatRoomInfoText } from './utils/ui/roomInfoFormat'
 import { BILI_PALETTE, getBiliThemeConfig } from './utils/ui/theme'
 
 const logger = new Logger('App')
 const uiStore = useUIStore()
+const biliStore = useBiliStore()
 const moduleStore = useModuleStore()
 uiStore.uiConfig.isShowPanel = false
 uiStore.startThemeSync()
-uiStore.multiSync()
 
 const themeConfig = computed(() => getBiliThemeConfig(uiStore.uiConfig.theme))
 const modalLayoutStyle = computed(() => {
@@ -45,18 +45,18 @@ const modalLayoutStyle = computed(() => {
 })
 
 const getRoomInfoText = () => {
-    const list = uiStore.uiConfig.roomInfo
+    const list = uiStore.roomInfo
 
     if (list.length) return formatRoomInfoText(list)
 
-    const roomID = useBiliStore().BilibiliLive?.ROOMID
-    const uname = useBiliStore().masterInfo?.info?.uname
+    const roomID = biliStore.currentRoomId
+    const uname = biliStore.masterInfo?.info?.uname
     if (uname && roomID) {
         return formatRoomInfoText([
             {
                 uname,
                 roomid: roomID,
-                statusText: getRoomStatusText(moduleStore.runningState),
+                statusText: moduleStore.runningStatusText,
                 updateTime: Date.now()
             }
         ])
@@ -131,17 +131,12 @@ const renderAppBtn = () => {
                                                             dot: true,
                                                             processing: true,
                                                             offset: [-1, 2],
-                                                            type:
-                                                                moduleStore.runningState.TextSpam ||
-                                                                moduleStore.runningState
-                                                                    .EmotionSpam ||
-                                                                moduleStore.runningState.Favorites
-                                                                    ? 'success'
-                                                                    : useBiliStore().loginInfo
-                                                                            ?.isLogin &&
-                                                                        useBiliStore().cookies
-                                                                      ? 'info'
-                                                                      : 'error'
+                                                            type: moduleStore.isAnySpamerRunning
+                                                                ? 'success'
+                                                                : biliStore.loginInfo?.isLogin &&
+                                                                    biliStore.cookies
+                                                                  ? 'info'
+                                                                  : 'error'
                                                         },
                                                         {
                                                             default: () =>

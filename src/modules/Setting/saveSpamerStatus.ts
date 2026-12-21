@@ -1,5 +1,6 @@
 import type { NotificationApi } from 'naive-ui'
 import { useBiliStore } from '@/stores/useBiliStore'
+import { SPAMER_MODES } from '@/stores/useModuleStore'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 
@@ -25,9 +26,7 @@ class SaveSpamerStatus extends BaseModule {
 
             if (!currentRoomId) {
                 this.logger.log('未检测到房间ID，跳过恢复')
-                this.moduleStore.runningState.TextSpam = false
-                this.moduleStore.runningState.EmotionSpam = false
-                this.moduleStore.runningState.Favorites = false
+                this.moduleStore.resetRunningStates()
                 return
             }
 
@@ -37,9 +36,9 @@ class SaveSpamerStatus extends BaseModule {
             const modulesToRestore = savedEntry?.modules ?? []
 
             // 先同步当前标签页运行态为待恢复状态，确保 UI 在延迟启动前正确显示
-            this.moduleStore.runningState.TextSpam = modulesToRestore.includes('TextSpam')
-            this.moduleStore.runningState.EmotionSpam = modulesToRestore.includes('EmotionSpam')
-            this.moduleStore.runningState.Favorites = modulesToRestore.includes('Favorites')
+            for (const { key } of SPAMER_MODES) {
+                this.moduleStore.runningState[key] = modulesToRestore.includes(key)
+            }
 
             if (modulesToRestore.length === 0) {
                 this.logger.log(`房间 ${currentRoomId} 无待恢复的独轮车状态`)
@@ -66,9 +65,7 @@ class SaveSpamerStatus extends BaseModule {
             }, 200)
         } else {
             this.config.saveSpamerStatusList = []
-            this.moduleStore.runningState.TextSpam = false
-            this.moduleStore.runningState.EmotionSpam = false
-            this.moduleStore.runningState.Favorites = false
+            this.moduleStore.resetRunningStates()
         }
     }
 }

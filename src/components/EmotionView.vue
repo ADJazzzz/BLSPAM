@@ -35,9 +35,7 @@ const roomEmotionPackages = computed(() =>
 const commonEmotionPackages = computed(() =>
     allEmotionPackages.value.filter((data) => data.pkg_type !== 2)
 )
-const currentRoomID = computed<number | null>(
-    () => biliStore.BilibiliLive?.ROOMID ?? biliStore.masterInfo?.room_id ?? null
-)
+const currentRoomID = computed<number | null>(() => biliStore.currentRoomId)
 const currentRoomKey = computed<string | null>(() =>
     currentRoomID.value !== null ? String(currentRoomID.value) : null
 )
