@@ -76,16 +76,4 @@ type favoritesTabPanels = {
 
 type menuIndex = 'TextView' | 'EmotionView' | 'FavoritesView' | 'SettingView'
 
-type moduleEmitter = {
-    TextSpam: {
-        module: string
-    }
-    EmotionSpam: {
-        module: string
-    }
-    Favorites: {
-        module: string
-    }
-}
-
-export { modulesConfig, uiConfig, menuIndex, moduleEmitter, roomInfoItem, SpamerMode }
+export { modulesConfig, uiConfig, menuIndex, roomInfoItem, SpamerMode }

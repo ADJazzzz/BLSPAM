@@ -59,13 +59,23 @@ function loadDefaultModules(): Promise<void[]> {
     return Promise.all<Promise<void>[]>(promiseArray)
 }
 
-function loadFunctionModules(): Promise<void[]> {
-    const promiseArray: Promise<void>[] = []
-    for (const [name, ModuleClass] of Object.entries(functionModules)) {
-        const instance = getOrCreateModule<BaseModule>(name, ModuleClass)
-        promiseArray.push(Promise.resolve(instance.run()))
+async function loadFunctionModules(): Promise<void> {
+    const entries = Object.entries(functionModules)
+    const restoreEntry = entries.find(([name]) => name === 'Setting_SaveSpamerStatus')
+    const initEntries = entries.filter(([name]) => name !== 'Setting_SaveSpamerStatus')
+
+    // 阶段 1：先完成所有业务模块（包括各 Spamer 控制器）初始化
+    await Promise.all(
+        initEntries.map(([name, ModuleClass]) =>
+            Promise.resolve(getOrCreateModule<BaseModule>(name, ModuleClass).run())
+        )
+    )
+
+    // 阶段 2：控制器就绪后显式执行状态恢复，避免依赖定时器赌时序
+    if (restoreEntry) {
+        const [name, ModuleClass] = restoreEntry
+        await getOrCreateModule<BaseModule>(name, ModuleClass).run()
     }
-    return Promise.all<Promise<void>[]>(promiseArray)
 }
 
 export async function loadModules(): Promise<void> {

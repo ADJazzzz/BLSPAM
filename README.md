@@ -80,7 +80,6 @@
 - [naive-ui](https://www.naiveui.com)
 - [axios](https://axios-http.com)
 - [lodash](https://lodash.com)
-- [mitt](https://github.com/developit/mitt)
 - [bilibili API collect](https://github.com/SocialSisterYi/bilibili-API-collect)
 - [twemoji](https://github.com/twitter/twemoji)
 - [xicons](https://github.com/07akioni/xicons)

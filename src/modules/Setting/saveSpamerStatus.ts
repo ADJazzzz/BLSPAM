@@ -1,6 +1,5 @@
 import type { NotificationApi } from 'naive-ui'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { SPAMER_MODES } from '@/stores/useModuleStore'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 
@@ -35,10 +34,7 @@ class SaveSpamerStatus extends BaseModule {
             )
             const modulesToRestore = savedEntry?.modules ?? []
 
-            // 先同步当前标签页运行态为待恢复状态，确保 UI 在延迟启动前正确显示
-            for (const { key } of SPAMER_MODES) {
-                this.moduleStore.runningState[key] = modulesToRestore.includes(key)
-            }
+            this.moduleStore.resetRunningStates()
 
             if (modulesToRestore.length === 0) {
                 this.logger.log(`房间 ${currentRoomId} 无待恢复的独轮车状态`)
@@ -51,18 +47,16 @@ class SaveSpamerStatus extends BaseModule {
 
             const uname = savedEntry?.uname ?? '未知用户'
 
-            setTimeout(() => {
-                for (const module of modulesToRestore) {
-                    this.moduleStore.startSpamer(module)
-                }
+            for (const module of modulesToRestore) {
+                this.moduleStore.startSpamer(module)
+            }
 
-                const notification = this.notify()
-                notification.create({
-                    content: `将在「${uname}」的直播间恢复独轮车状态，如需关闭请到控制面板关闭并刷新网页`,
-                    closable: false,
-                    duration: 6e3
-                })
-            }, 200)
+            const notification = this.notify()
+            notification.create({
+                content: `将在「${uname}」的直播间恢复独轮车状态，如需关闭请到控制面板关闭并刷新网页`,
+                closable: false,
+                duration: 6e3
+            })
         } else {
             this.config.saveSpamerStatusList = []
             this.moduleStore.resetRunningStates()

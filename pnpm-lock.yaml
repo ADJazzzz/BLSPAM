@@ -172,9 +172,6 @@ importers:
       lodash:
         specifier: ^4.18.1
         version: 4.18.1
-      mitt:
-        specifier: ^3.0.1
-        version: 3.0.1
       naive-ui:
         specifier: ^2.45.3
         version: 2.45.3(vue@3.5.48(typescript@6.0.3))
@@ -1007,9 +1004,6 @@ packages:
 
   minimatch@3.1.5:
     resolution: {integrity: sha512-VgjWUsnnT6n+NUk6eZq77zeFdpW2LWDzP6zFGrCbHXiYNul5Dzqk2HHQ5uFH2DNW5Xbp8+jVzaeNt94ssEEl4w==}
-
-  mitt@3.0.1:
-    resolution: {integrity: sha512-vKivATfr97l2/QBCYAkXYDbrIWPM2IIKEl7YPhjCvKlG3kE2gm+uBo6nEXK3M5/Ffh/FLpKExzOQ3JJoJGFKBw==}
 
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
@@ -1931,8 +1925,6 @@ snapshots:
   minimatch@3.1.5:
     dependencies:
       brace-expansion: 1.1.22
-
-  mitt@3.0.1: {}
 
   mrmime@2.0.1: {}
 
