@@ -56,7 +56,7 @@ const getRoomInfoText = () => {
             {
                 uname,
                 roomid: roomID,
-                statusText: getRoomStatusText(moduleStore.moduleConfig),
+                statusText: getRoomStatusText(moduleStore.runningState),
                 updateTime: Date.now()
             }
         ])
@@ -132,12 +132,10 @@ const renderAppBtn = () => {
                                                             processing: true,
                                                             offset: [-1, 2],
                                                             type:
-                                                                moduleStore.moduleConfig.TextSpam
-                                                                    .enable ||
-                                                                moduleStore.moduleConfig.EmotionSpam
-                                                                    .enable ||
-                                                                moduleStore.moduleConfig.Favorites
-                                                                    .enable
+                                                                moduleStore.runningState.TextSpam ||
+                                                                moduleStore.runningState
+                                                                    .EmotionSpam ||
+                                                                moduleStore.runningState.Favorites
                                                                     ? 'success'
                                                                     : useBiliStore().loginInfo
                                                                             ?.isLogin &&

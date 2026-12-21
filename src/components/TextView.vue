@@ -109,7 +109,7 @@ const rules = {
 </script>
 
 <template>
-    <n-form :rules="rules" :disabled="moduleStore.moduleConfig.TextSpam.enable">
+    <n-form :rules="rules" :disabled="moduleStore.runningState.TextSpam">
         <n-page-header subtitle="文字独轮车" style="margin-bottom: 10px" />
         <n-form-item :show-label="false">
             <n-flex align="center">
@@ -254,19 +254,11 @@ const rules = {
                 </div>
             </n-popover>
         </n-form-item>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="!moduleStore.moduleConfig.TextSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.TextSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
         </n-flex>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="moduleStore.moduleConfig.TextSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.TextSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="error" @click="handleStopSpamer">停车</n-button>
         </n-flex>

@@ -122,7 +122,7 @@ class UserInfo extends BaseModule {
         const uiStore = useUIStore()
         const latestUiConfig = Storage.getUiConfig()
         const roomInfo = Array.isArray(latestUiConfig.roomInfo) ? latestUiConfig.roomInfo : []
-        const statusText = getRoomStatusText(moduleStore.moduleConfig)
+        const statusText = getRoomStatusText(moduleStore.runningState)
         const nextRoomInfo = updateRoomInfoItem(roomInfo, {
             uname,
             roomid,
@@ -145,9 +145,9 @@ class UserInfo extends BaseModule {
         const moduleStore = useModuleStore()
         const stopWatch = watch(
             () => [
-                moduleStore.moduleConfig.TextSpam.enable,
-                moduleStore.moduleConfig.EmotionSpam.enable,
-                moduleStore.moduleConfig.Favorites.enable
+                moduleStore.runningState.TextSpam,
+                moduleStore.runningState.EmotionSpam,
+                moduleStore.runningState.Favorites
             ],
             () => {
                 this.updateRoomInfo(roomid, uname)

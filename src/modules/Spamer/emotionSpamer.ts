@@ -66,7 +66,7 @@ class EmotionSpamer extends BaseModule {
 
         const sendNextEmotion = async () => {
             if (generation !== this.runGeneration) return
-            if (!this.config.enable) {
+            if (!this.moduleStore.runningState.EmotionSpam) {
                 this.cleanUP()
                 return
             }
@@ -74,7 +74,7 @@ class EmotionSpamer extends BaseModule {
             if (currentIndex < emotions.length) {
                 await sendEmotion(emotions[currentIndex])
                 if (generation !== this.runGeneration) return
-                if (!this.config.enable) {
+                if (!this.moduleStore.runningState.EmotionSpam) {
                     this.cleanUP()
                     return
                 }
@@ -104,11 +104,11 @@ class EmotionSpamer extends BaseModule {
         const generation = ++this.runGeneration
         const roomid = useBiliStore().BilibiliLive?.ROOMID
         if (!roomid) {
-            this.config.enable = false
+            this.moduleStore.runningState.EmotionSpam = false
             return
         }
 
-        this.config.enable = true
+        this.moduleStore.runningState.EmotionSpam = true
         const formattedTimeIntervalMin = this.formatTime(this.config.timeinterval)
         const formattedTimeIntervalMax = this.formatTime(this.config.timeintervalMax)
         const formattedTime = this.formatTime(this.config.timelimit)
@@ -126,13 +126,14 @@ class EmotionSpamer extends BaseModule {
 
     public stop(): void {
         this.runGeneration++
-        this.config.enable = false
+        this.moduleStore.runningState.EmotionSpam = false
         this.cleanUP()
         this.logger.log('表情独轮车已停止')
     }
 
     public async run(): Promise<void> {
         this.runGeneration++
+        this.moduleStore.runningState.EmotionSpam = false
         this.cleanUP()
     }
 }

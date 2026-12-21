@@ -2,7 +2,7 @@ import { createDiscreteApi } from 'naive-ui'
 import type { ConfigProviderProps } from 'naive-ui'
 import { computed } from 'vue'
 import { useUIStore } from '@/stores/useUIStore'
-import { modulesConfig, roomInfoItem } from '@/types'
+import { SpamerMode, roomInfoItem } from '@/types'
 import { getBiliThemeConfig } from './theme'
 
 type RunningSpamer = '文字' | '表情' | '收藏'
@@ -37,12 +37,12 @@ export const useDiscreteAPI = <T extends ('message' | 'dialog' | 'notification' 
     return createDiscreteApi(apis, options)
 }
 
-export const getRoomStatusText = (moduleConfig: modulesConfig): string => {
+export const getRoomStatusText = (runningState: Record<SpamerMode, boolean>): string => {
     const running: RunningSpamer[] = []
 
-    if (moduleConfig.TextSpam.enable) running.push('文字')
-    if (moduleConfig.EmotionSpam.enable) running.push('表情')
-    if (moduleConfig.Favorites.enable) running.push('收藏')
+    if (runningState.TextSpam) running.push('文字')
+    if (runningState.EmotionSpam) running.push('表情')
+    if (runningState.Favorites) running.push('收藏')
 
     if (running.length === 0) return '闲置中'
 

@@ -157,7 +157,7 @@ watch(
                 :disabled="
                     !currentRoomKey ||
                     currentRoomEmotionMsg.length === 0 ||
-                    moduleStore.moduleConfig.EmotionSpam.enable
+                    moduleStore.runningState.EmotionSpam
                 "
                 @click="updateCurrentRoomEmotionMsg([])"
             >
@@ -186,7 +186,7 @@ watch(
                     text
                     type="error"
                     size="tiny"
-                    :disabled="moduleStore.moduleConfig.EmotionSpam.enable"
+                    :disabled="moduleStore.runningState.EmotionSpam"
                     @click="handleRemoveSelectedEmotion(emotion.emoticon_unique)"
                 >
                     ❌
@@ -252,7 +252,7 @@ watch(
                     :value="data.emoticon_unique"
                     v-for="data in selectedEmotionPackage?.emoticons"
                     :key="data.emoticon_id"
-                    :disabled="data.perm === 0 || moduleStore.moduleConfig.EmotionSpam.enable"
+                    :disabled="data.perm === 0 || moduleStore.runningState.EmotionSpam"
                 >
                     <n-popover>
                         <template #trigger>
@@ -271,7 +271,7 @@ watch(
     </div>
     <n-divider style="margin: 15px 0" />
     <n-flex justify="space-between" align="center">
-        <n-form :rules="rules" :disabled="moduleStore.moduleConfig.EmotionSpam.enable">
+        <n-form :rules="rules" :disabled="moduleStore.runningState.EmotionSpam">
             <n-flex>
                 <n-form-item label="随机时间间隔">
                     <n-popover trigger="hover" style="max-width: 300px" placement="right">
@@ -349,19 +349,11 @@ watch(
                 </n-form-item>
             </n-flex>
         </n-form>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="!moduleStore.moduleConfig.EmotionSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.EmotionSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
         </n-flex>
-        <n-flex
-            justify="end"
-            style="margin-top: 10px"
-            v-if="moduleStore.moduleConfig.EmotionSpam.enable"
-        >
+        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.EmotionSpam">
             <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
             <n-button round type="error" @click="handleStopSpamer">停车</n-button>
         </n-flex>

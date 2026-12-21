@@ -15,7 +15,6 @@ export default {
     },
     modules: {
         TextSpam: {
-            enable: false,
             msg: '车',
             timeinterval: 5,
             timeintervalMax: 5,
@@ -24,7 +23,6 @@ export default {
             timelimit: 0
         },
         EmotionSpam: {
-            enable: false,
             timeinterval: 5,
             timeintervalMax: 5,
             randomize: false,
@@ -33,7 +31,6 @@ export default {
             timelimit: 0
         },
         Favorites: {
-            enable: false,
             favoritesTabsValue: 1,
             favoritesTabPanels: [
                 {

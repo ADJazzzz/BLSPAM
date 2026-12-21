@@ -22,12 +22,17 @@ function registerControllers(): void {
 
     const textSpamer = getOrCreateModule('Spamer_TextSpamer', functionModules.Spamer_TextSpamer)
     moduleStore.registerSpamer('TextSpam', {
-        start: () => textSpamer.start('text'),
-        stop: () => textSpamer.stop('text')
+        start: () => textSpamer.start(),
+        stop: () => textSpamer.stop()
     })
+
+    const favoritesSpamer = getOrCreateModule(
+        'Spamer_FavoritesSpamer',
+        functionModules.Spamer_FavoritesSpamer
+    )
     moduleStore.registerSpamer('Favorites', {
-        start: () => textSpamer.start('favorites'),
-        stop: () => textSpamer.stop('favorites')
+        start: () => favoritesSpamer.start(),
+        stop: () => favoritesSpamer.stop()
     })
 
     const emotionSpamer = getOrCreateModule(

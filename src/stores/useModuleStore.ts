@@ -1,10 +1,10 @@
 import { defineStore } from 'pinia'
 import { reactive, watch } from 'vue'
 import _ from 'lodash'
-import { modulesConfig } from '@/types'
+import { modulesConfig, SpamerMode } from '@/types'
 import Storage from '@/utils/storage'
 
-export type SpamerMode = 'TextSpam' | 'EmotionSpam' | 'Favorites'
+export type { SpamerMode }
 export type UpdateCheckType = 'auto' | 'manual'
 
 export interface SpamerHandler {
@@ -16,6 +16,11 @@ export type CheckUpdateHandler = (updateType: UpdateCheckType) => Promise<void>
 
 export const useModuleStore = defineStore('modules', () => {
     const moduleConfig: modulesConfig = reactive(Storage.getModuleConfig())
+    const runningState = reactive<Record<SpamerMode, boolean>>({
+        TextSpam: false,
+        EmotionSpam: false,
+        Favorites: false
+    })
     const spamerHandlers = new Map<SpamerMode, SpamerHandler>()
     let checkUpdateHandler: CheckUpdateHandler | null = null
 
@@ -34,7 +39,7 @@ export const useModuleStore = defineStore('modules', () => {
         if (handler) {
             handler.stop()
         } else {
-            moduleConfig[mode].enable = false
+            runningState[mode] = false
         }
     }
 
@@ -49,7 +54,7 @@ export const useModuleStore = defineStore('modules', () => {
 
     const updateSaveSpamerStatusList = (
         roomId: number | undefined,
-        moduleName: string,
+        moduleName: SpamerMode,
         enabled: boolean,
         uname?: string
     ) => {
@@ -89,6 +94,7 @@ export const useModuleStore = defineStore('modules', () => {
 
     return {
         moduleConfig,
+        runningState,
         updateSaveSpamerStatusList,
         registerSpamer,
         startSpamer,

@@ -1,9 +1,6 @@
 import { useBiliStore } from '@/stores/useBiliStore'
-import type { SpamerMode } from '@/stores/useModuleStore'
 import { useDiscreteAPI } from '@/utils/ui'
 import BaseModule from '../BaseModule'
-
-const SPAMER_MODES = new Set<string>(['TextSpam', 'EmotionSpam', 'Favorites'])
 
 class SaveSpamerStatus extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.saveSpamerStatus
@@ -15,9 +12,9 @@ class SaveSpamerStatus extends BaseModule {
 
             if (!currentRoomId) {
                 this.logger.log('未检测到房间ID，跳过恢复')
-                this.moduleStore.moduleConfig.TextSpam.enable = false
-                this.moduleStore.moduleConfig.EmotionSpam.enable = false
-                this.moduleStore.moduleConfig.Favorites.enable = false
+                this.moduleStore.runningState.TextSpam = false
+                this.moduleStore.runningState.EmotionSpam = false
+                this.moduleStore.runningState.Favorites = false
                 return
             }
 
@@ -26,11 +23,10 @@ class SaveSpamerStatus extends BaseModule {
             )
             const modulesToRestore = savedEntry?.modules ?? []
 
-            // 先同步全局 enable 标志为当前房间的实际状态，确保 UI 跨房间正确
-            this.moduleStore.moduleConfig.TextSpam.enable = modulesToRestore.includes('TextSpam')
-            this.moduleStore.moduleConfig.EmotionSpam.enable =
-                modulesToRestore.includes('EmotionSpam')
-            this.moduleStore.moduleConfig.Favorites.enable = modulesToRestore.includes('Favorites')
+            // 先同步当前标签页运行态为待恢复状态，确保 UI 在延迟启动前正确显示
+            this.moduleStore.runningState.TextSpam = modulesToRestore.includes('TextSpam')
+            this.moduleStore.runningState.EmotionSpam = modulesToRestore.includes('EmotionSpam')
+            this.moduleStore.runningState.Favorites = modulesToRestore.includes('Favorites')
 
             if (modulesToRestore.length === 0) {
                 this.logger.log(`房间 ${currentRoomId} 无待恢复的独轮车状态`)
@@ -45,9 +41,7 @@ class SaveSpamerStatus extends BaseModule {
 
             setTimeout(() => {
                 for (const module of modulesToRestore) {
-                    if (SPAMER_MODES.has(module)) {
-                        this.moduleStore.startSpamer(module as SpamerMode)
-                    }
+                    this.moduleStore.startSpamer(module)
                 }
 
                 const { notification } = useDiscreteAPI(['notification'])
@@ -59,9 +53,9 @@ class SaveSpamerStatus extends BaseModule {
             }, 200)
         } else {
             this.config.saveSpamerStatusList = []
-            this.moduleStore.moduleConfig.TextSpam.enable = false
-            this.moduleStore.moduleConfig.EmotionSpam.enable = false
-            this.moduleStore.moduleConfig.Favorites.enable = false
+            this.moduleStore.runningState.TextSpam = false
+            this.moduleStore.runningState.EmotionSpam = false
+            this.moduleStore.runningState.Favorites = false
         }
     }
 }
