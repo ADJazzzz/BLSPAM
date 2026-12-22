@@ -52,7 +52,14 @@ class danmakuModules extends BaseModule {
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getTheme = deps.getTheme ?? (() => useUIStore().uiConfig.theme)
         this.menuController = createDanmakuMenuController({
-            accentColor: BILI_PALETTE.infoBlue,
+            theme: {
+                textColor: BILI_PALETTE.light.text2,
+                textHoverColor: BILI_PALETTE.brandPink,
+                itemHoverBg: BILI_PALETTE.light.menuItemHoverBg,
+                darkTextColor: BILI_PALETTE.dark.menuItemText,
+                darkTextHoverColor: BILI_PALETTE.brandPink,
+                darkItemHoverBg: BILI_PALETTE.dark.menuItemHoverBg
+            },
             onRepeat: (msg) => void this.dmRepeat(msg),
             onCopy: (msg) => void this.dmCopy(msg)
         })

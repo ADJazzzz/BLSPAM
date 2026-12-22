@@ -112,15 +112,61 @@ export function createDanmakuActionContainer(node: HTMLElement): HTMLElement | n
     return btnContainer
 }
 
+export interface DanmakuMenuTheme {
+    textColor: string
+    textHoverColor: string
+    itemHoverBg: string
+    darkTextColor: string
+    darkTextHoverColor: string
+    darkItemHoverBg: string
+}
+
 export interface DanmakuMenuActions {
     onRepeat: (msg: string) => void
     onCopy: (msg: string) => void
-    accentColor: string
+    theme: DanmakuMenuTheme
 }
 
 export interface DanmakuMenuController {
     show: (msg: string) => void
     dispose: () => void
+}
+
+const DANMAKU_MENU_STYLE_ID = 'blspam-danmaku-menu-style'
+
+const ensureDanmakuMenuStyles = (theme: DanmakuMenuTheme) => {
+    if (document.getElementById(DANMAKU_MENU_STYLE_ID)) return
+    const style = document.createElement('style')
+    style.id = DANMAKU_MENU_STYLE_ID
+    style.textContent = `
+.danmaku-menu .none-select .blspam-dm-menu-item {
+    cursor: pointer;
+    padding: 10px;
+    background-color: transparent;
+}
+.danmaku-menu .none-select .blspam-dm-menu-item:hover {
+    background-color: ${theme.itemHoverBg};
+}
+.danmaku-menu .none-select .blspam-dm-menu-item .blspam-dm-menu-link {
+    display: inline;
+    cursor: pointer;
+    color: ${theme.textColor};
+    text-decoration: none;
+}
+.danmaku-menu .none-select .blspam-dm-menu-item .blspam-dm-menu-link:hover {
+    color: ${theme.textHoverColor};
+}
+html[lab-style*="dark"] .danmaku-menu .none-select .blspam-dm-menu-item:hover {
+    background-color: ${theme.darkItemHoverBg};
+}
+html[lab-style*="dark"] .danmaku-menu .none-select .blspam-dm-menu-item .blspam-dm-menu-link {
+    color: ${theme.darkTextColor};
+}
+html[lab-style*="dark"] .danmaku-menu .none-select .blspam-dm-menu-item .blspam-dm-menu-link:hover {
+    color: ${theme.darkTextHoverColor};
+}
+`
+    document.head.appendChild(style)
 }
 
 export function createDanmakuMenuController(actions: DanmakuMenuActions): DanmakuMenuController {
@@ -142,13 +188,11 @@ export function createDanmakuMenuController(actions: DanmakuMenuActions): Danmak
     ) => {
         if (container.querySelector(`.${className}`)) return
         const item = document.createElement('div')
-        item.style.cursor = 'pointer'
-        item.style.padding = '10px'
-        item.classList.add(className)
+        item.classList.add('blspam-dm-menu-item', className)
         item.addEventListener('click', onClick)
 
         const link = document.createElement('a')
-        link.style.color = actions.accentColor
+        link.classList.add('blspam-dm-menu-link')
         link.innerText = label
         item.appendChild(link)
         container.appendChild(item)
@@ -178,6 +222,7 @@ export function createDanmakuMenuController(actions: DanmakuMenuActions): Danmak
             const rawMenu = dq(BILI_SELECTORS.danmakuMenu)
             if (!(rawMenu instanceof HTMLElement)) return
 
+            ensureDanmakuMenuStyles(actions.theme)
             rawMenu.querySelectorAll(BILI_SELECTORS.danmakuMenuContainer).forEach((container) => {
                 ensureMenuItem(container, 'dm-repeat', '弹幕+1', () => actions.onRepeat(currentMsg))
                 ensureMenuItem(container, 'danmaku-copy', '弹幕复制', () =>
