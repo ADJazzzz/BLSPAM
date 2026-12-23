@@ -1,5 +1,6 @@
 import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
+import { clampTextInterval } from '@/utils/danmaku'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
@@ -8,6 +9,7 @@ export interface TextSpamerDeps extends BaseModuleDeps {
     api?: TextDanmakuApi
     notify?: NotifyResolver
     getRoomId?: () => number | undefined
+    getMaxDanmakuLength?: () => number | undefined
 }
 
 class TextSpamer extends BaseModule {
@@ -16,12 +18,15 @@ class TextSpamer extends BaseModule {
     private api?: TextDanmakuApi
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
+    private getMaxDanmakuLength: () => number | undefined
 
     constructor(moduleName: string, deps: TextSpamerDeps = {}) {
         super(moduleName, deps)
         this.api = deps.api
         this.notify = deps.notify
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
+        this.getMaxDanmakuLength =
+            deps.getMaxDanmakuLength ?? (() => useBiliStore().infoByuser?.property.danmu.length)
     }
 
     public start(): void {
@@ -32,7 +37,18 @@ class TextSpamer extends BaseModule {
             return
         }
 
-        const msgs = splitAndSliceDanmaku(this.textConfig.msg, this.textConfig.textinterval)
+        const maxDanmakuLength = this.getMaxDanmakuLength()
+        const effectiveTextInterval = clampTextInterval(
+            this.textConfig.textinterval,
+            maxDanmakuLength
+        )
+        if (effectiveTextInterval < this.textConfig.textinterval) {
+            this.logger.warn(
+                `当前房间弹幕上限为 ${maxDanmakuLength} 字，数量间隔已由 ${this.textConfig.textinterval} 自动限制为 ${effectiveTextInterval}`
+            )
+        }
+
+        const msgs = splitAndSliceDanmaku(this.textConfig.msg, effectiveTextInterval)
         if (msgs.length === 0) {
             this.moduleStore.runningState.TextSpam = false
             this.logger.warn('文字独轮车发送内容为空，已跳过启动')

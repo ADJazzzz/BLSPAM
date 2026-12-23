@@ -21,7 +21,7 @@ import _ from 'lodash'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { getDanmakuLength } from '@/utils/danmaku'
+import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
 import { validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
@@ -126,6 +126,20 @@ const handleStartSpamer = () => {
             message.error(`${p.tab || '(未命名)'}的时间间隔设置有误`)
         })
         return
+    }
+
+    const maxDanmakuLength = biliStore.infoByuser?.property.danmu.length
+    const configuredInterval = moduleStore.moduleConfig.TextSpam.textinterval
+    if (
+        typeof maxDanmakuLength === 'number' &&
+        maxDanmakuLength >= 1 &&
+        configuredInterval !== null &&
+        configuredInterval > maxDanmakuLength
+    ) {
+        const effectiveInterval = clampTextInterval(configuredInterval, maxDanmakuLength)
+        message.warning(
+            `当前房间弹幕上限为 ${maxDanmakuLength} 字，本次将按 ${effectiveInterval} 字切分发送`
+        )
     }
 
     uiStore.uiConfig.isShowPanel = false

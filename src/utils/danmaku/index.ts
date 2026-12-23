@@ -252,6 +252,15 @@ const joinTokens = (tokens: DanmakuToken[], start: number, end: number): string 
     return text
 }
 
+export const clampTextInterval = (textInterval: number, maxLength?: number | null): number => {
+    const normalized = Number.isFinite(textInterval) ? Math.floor(textInterval) : 1
+    const base = Math.max(1, normalized)
+    if (typeof maxLength === 'number' && Number.isFinite(maxLength) && maxLength >= 1) {
+        return Math.min(base, Math.floor(maxLength))
+    }
+    return base
+}
+
 export const getDanmakuLength = (str: string): number => {
     let count = 0
     for (const { segment } of graphemeSegmenter.segment(str)) {
