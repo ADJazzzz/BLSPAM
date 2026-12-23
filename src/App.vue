@@ -1,10 +1,6 @@
 <script setup lang="ts">
-import { computed, h, render, watchEffect } from 'vue'
+import { computed, onUnmounted, shallowRef } from 'vue'
 import {
-    NButton,
-    NIcon,
-    NBadge,
-    NPopover,
     NConfigProvider,
     NMessageProvider,
     NDialogProvider,
@@ -16,22 +12,22 @@ import {
 } from 'naive-ui'
 import { mountControlPanelButtonSlot } from './adapters/biliDom'
 import { useUIStore } from './stores/useUIStore'
-import { useBiliStore } from './stores/useBiliStore'
-import { useModuleStore } from './stores/useModuleStore'
-import AppIcon from './assets/AppIcon.svg?component'
+import ControlPanelButton from './components/ControlPanelButton.vue'
 import PanelMenu from './components/PanelMenu.vue'
 import PanelContent from './components/PanelContent.vue'
 import Logger from './utils/logger'
 import { GM_addStyle } from '$'
-import { formatRoomInfoText } from './utils/ui/roomInfoFormat'
 import { BILI_PALETTE, getBiliThemeConfig } from './utils/ui/theme'
 
 const logger = new Logger('App')
 const uiStore = useUIStore()
-const biliStore = useBiliStore()
-const moduleStore = useModuleStore()
 uiStore.uiConfig.isShowPanel = false
 uiStore.startThemeSync()
+
+const buttonSlot = shallowRef<Element | null>(null)
+const isLeftPartSlot = computed(
+    () => buttonSlot.value?.classList.contains('icon-left-part') ?? false
+)
 
 const themeConfig = computed(() => getBiliThemeConfig(uiStore.uiConfig.theme))
 const modalLayoutStyle = computed(() => {
@@ -44,119 +40,23 @@ const modalLayoutStyle = computed(() => {
     }
 })
 
-const getRoomInfoText = () => {
-    const list = uiStore.roomInfo
-
-    if (list.length) return formatRoomInfoText(list)
-
-    const roomID = biliStore.currentRoomId
-    const uname = biliStore.masterInfo?.info?.uname
-    if (uname && roomID) {
-        return formatRoomInfoText([
-            {
-                uname,
-                roomid: roomID,
-                statusText: moduleStore.runningStatusText,
-                updateTime: Date.now()
-            }
-        ])
-    }
-
-    return formatRoomInfoText([])
-}
-
-const renderAppBtn = (eleContent: Element) => {
-    const appStyle = eleContent.classList.contains('icon-left-part')
-        ? {
-              marginLeft: '4px',
-              display: 'inline-block'
-          }
-        : {
-              marginLeft: '5px',
-              display: 'inline-flex',
-              alignItems: 'center'
-          }
-
-    watchEffect(() => {
-        const roomInfoText = getRoomInfoText()
-        const buttonNode = h(
-            NConfigProvider,
-            {
-                theme: themeConfig.value.theme,
-                themeOverrides: themeConfig.value.themeOverrides,
-                style: {
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    flexShrink: 0
-                }
-            },
-            {
-                default: () =>
-                    h(
-                        NButton,
-                        {
-                            class: 'blspam_app_btn',
-                            text: true,
-                            style: appStyle,
-                            focusable: false,
-                            bordered: false,
-                            onClick: () => {
-                                if (!useBiliStore().loginInfo?.isLogin) {
-                                    uiStore.uiConfig.isShowPanel = false
-                                } else {
-                                    uiStore.uiConfig.isShowPanel = true
-                                }
-                            }
-                        },
-                        {
-                            default: () =>
-                                h(
-                                    NPopover,
-                                    {
-                                        trigger: 'hover'
-                                    },
-                                    {
-                                        trigger: () =>
-                                            h(
-                                                NBadge,
-                                                {
-                                                    dot: true,
-                                                    processing: true,
-                                                    offset: [-1, 2],
-                                                    type: moduleStore.isAnySpamerRunning
-                                                        ? 'success'
-                                                        : biliStore.loginInfo?.isLogin &&
-                                                            biliStore.cookies
-                                                          ? 'info'
-                                                          : 'error'
-                                                },
-                                                {
-                                                    default: () =>
-                                                        h(NIcon, {
-                                                            component: AppIcon,
-                                                            size: 24
-                                                        })
-                                                }
-                                            ),
-                                        default: () => roomInfoText
-                                    }
-                                )
-                        }
-                    )
-            }
-        )
-        render(buttonNode, eleContent)
-    })
-}
 const handleUpdateCollapse = (collapsed: boolean) => {
     uiStore.uiConfig.isCollapsed = collapsed
 }
 
-mountControlPanelButtonSlot(
-    renderAppBtn,
+const stopMountButtonSlot = mountControlPanelButtonSlot(
+    (eleContent) => {
+        buttonSlot.value = eleContent
+    },
     (error) => logger.error('渲染入口按钮失败', error),
     () => logger.info('初始化完成')
 )
+
+onUnmounted(() => {
+    stopMountButtonSlot()
+    buttonSlot.value = null
+})
+
 // n-config-provider 的 preflight-style-disabled 属性不知道为什么不生效，只能这样了
 GM_addStyle('body { font-size: 12px }')
 </script>
@@ -170,6 +70,9 @@ GM_addStyle('body { font-size: 12px }')
     >
         <n-message-provider>
             <n-dialog-provider>
+                <Teleport v-if="buttonSlot" :to="buttonSlot">
+                    <ControlPanelButton :is-left-part="isLeftPartSlot" />
+                </Teleport>
                 <n-modal v-model:show="uiStore.uiConfig.isShowPanel" style="max-width: 1200px">
                     <n-layout has-sider :style="modalLayoutStyle">
                         <n-layout-sider

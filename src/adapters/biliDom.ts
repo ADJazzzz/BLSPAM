@@ -254,11 +254,18 @@ export function mountControlPanelButtonSlot(
     onReady: (eleContent: Element) => void,
     onError: (error: unknown) => void,
     onInit?: () => void
-): void {
+): () => void {
+    let disposed = false
+    let observer: MutationObserver | null = null
+
     const startPolling = () => {
         pollingQuery(document, BILI_SELECTORS.controlPanelIconPart, 300, 1200, true)
-            .then(onReady)
-            .catch(onError)
+            .then((eleContent) => {
+                if (!disposed) onReady(eleContent)
+            })
+            .catch((error) => {
+                if (!disposed) onError(error)
+            })
     }
 
     const tryInit = () => {
@@ -269,10 +276,18 @@ export function mountControlPanelButtonSlot(
     }
 
     if (!tryInit()) {
-        new MutationObserver((_mutationsList, observer) => {
+        observer = new MutationObserver(() => {
             if (tryInit()) {
-                observer.disconnect()
+                observer?.disconnect()
+                observer = null
             }
-        }).observe(document.body, { childList: true, subtree: true })
+        })
+        observer.observe(document.body, { childList: true, subtree: true })
+    }
+
+    return () => {
+        disposed = true
+        observer?.disconnect()
+        observer = null
     }
 }
