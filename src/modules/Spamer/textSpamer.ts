@@ -57,7 +57,10 @@ class TextSpamer extends BaseModule {
             },
             getDelayMs: () => resolveIntervalDelay(timeinterval, timeintervalMax, randomize),
             timeLimitMs: formatTime(timelimit),
-            onTimeLimit: () => this.stop()
+            onTimeLimit: () => {
+                this.stop()
+                this.moduleStore.updateSaveSpamerStatusList(roomid, 'TextSpam', false)
+            }
         })
     }
 

@@ -23,6 +23,7 @@ interface modulesConfig {
         favoritesTabsValue: number
         favoritesTabPanels: favoritesTabPanels[]
         enabledOrder: number[]
+        timelimit: number
     }
 
     setting: {

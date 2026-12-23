@@ -88,11 +88,27 @@ const handleTabsClose = (name: number) => {
         })
     }
 }
+const rules = {
+    timelimit: {
+        required: true,
+        message: '输入一个大于等于0的数字',
+        trigger: ['input', 'blur'],
+        validator: () => {
+            return moduleStore.moduleConfig.Favorites.timelimit !== null
+        }
+    }
+}
+
 const handleStartSpamer = () => {
     const enabledPanels = enabledPanelsInOrder.value
 
     if (enabledPanels.length === 0) {
         message.error('没有加入序列的弹幕组')
+        return
+    }
+
+    if (moduleStore.moduleConfig.Favorites.timelimit === null) {
+        message.error('没参数你车什么?')
         return
     }
 
@@ -173,7 +189,7 @@ const handleSendToText = () => {
 </script>
 
 <template>
-    <n-form :disabled="moduleStore.runningState.Favorites">
+    <n-form :rules="rules" :disabled="moduleStore.runningState.Favorites">
         <n-page-header
             subtitle="收藏夹：这是一个收藏夹，当然你也可以车收藏夹😊"
             style="margin-bottom: 10px"
@@ -334,17 +350,37 @@ const handleSendToText = () => {
                 </n-tab-pane>
             </n-tabs>
         </n-form-item>
-        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.Favorites">
-            <n-button round type="info" @click="handleSendToText">发送到文字独轮车</n-button>
-            <n-button round type="warning" :focusable="false" @click="handleClearAllSequence"
-                >清除序列</n-button
-            >
-            <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
-            <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
-        </n-flex>
-        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.Favorites">
-            <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
-            <n-button round type="error" @click="handleStopSpamer">停车</n-button>
+        <n-flex justify="space-between" align="start" style="margin-top: 12px">
+            <n-form-item label="时间限制" path="timelimit" label-placement="left">
+                <n-popover trigger="hover" placement="top">
+                    <template #trigger>
+                        <n-input-number
+                            clearable
+                            :show-button="false"
+                            v-model:value="moduleStore.moduleConfig.Favorites.timelimit"
+                            placeholder="默认0"
+                            min="0"
+                            :precision="0"
+                            style="width: 140px"
+                        >
+                            <template #suffix> 秒 </template>
+                        </n-input-number>
+                    </template>
+                    <span>设定一个时间，计时完成后自动停止，单位为秒，0为关闭该功能</span>
+                </n-popover>
+            </n-form-item>
+            <n-flex justify="end" v-if="!moduleStore.runningState.Favorites">
+                <n-button round type="info" @click="handleSendToText">发送到文字独轮车</n-button>
+                <n-button round type="warning" :focusable="false" @click="handleClearAllSequence"
+                    >清除序列</n-button
+                >
+                <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
+                <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
+            </n-flex>
+            <n-flex justify="end" v-if="moduleStore.runningState.Favorites">
+                <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
+                <n-button round type="error" @click="handleStopSpamer">停车</n-button>
+            </n-flex>
         </n-flex>
     </n-form>
 </template>

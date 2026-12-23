@@ -1,7 +1,7 @@
 import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import { SpamScheduler, resolveIntervalDelay } from './spamScheduler'
+import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
 interface PanelWithMsgs {
@@ -44,6 +44,7 @@ class FavoritesSpamer extends BaseModule {
                 timeintervalMax: p.timeintervalMax,
                 randomize: p.randomize
             }))
+            .filter((p) => p.msgs.length > 0)
     }
 
     public start(): void {
@@ -57,10 +58,12 @@ class FavoritesSpamer extends BaseModule {
         const enabledPanels = this.getEnabledPanelsInOrder()
         if (enabledPanels.length === 0) {
             this.moduleStore.runningState.Favorites = false
+            this.logger.warn('收藏夹独轮车发送内容为空，已跳过启动')
             return
         }
 
         this.moduleStore.runningState.Favorites = true
+        const { timelimit } = this.favoritesConfig
         const msgIndices = new Array(enabledPanels.length).fill(0)
         let panelIndex = 0
         const getPanelDelay = (panel: PanelWithMsgs) =>
@@ -68,7 +71,6 @@ class FavoritesSpamer extends BaseModule {
 
         this.scheduler.start({
             isActive: () => this.moduleStore.runningState.Favorites,
-            initialDelayMs: getPanelDelay(enabledPanels[0]),
             task: async () => {
                 const panel = enabledPanels[panelIndex]
                 if (panel.msgs.length > 0) {
@@ -84,7 +86,12 @@ class FavoritesSpamer extends BaseModule {
                 }
                 panelIndex = (panelIndex + 1) % enabledPanels.length
             },
-            getDelayMs: () => getPanelDelay(enabledPanels[panelIndex])
+            getDelayMs: () => getPanelDelay(enabledPanels[panelIndex]),
+            timeLimitMs: formatTime(timelimit),
+            onTimeLimit: () => {
+                this.stop()
+                this.moduleStore.updateSaveSpamerStatusList(roomid, 'Favorites', false)
+            }
         })
     }
 

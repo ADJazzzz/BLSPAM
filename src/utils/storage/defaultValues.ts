@@ -43,7 +43,8 @@ export default {
                     randomize: false
                 }
             ],
-            enabledOrder: []
+            enabledOrder: [],
+            timelimit: 0
         },
         setting: {
             saveSpamerStatus: {

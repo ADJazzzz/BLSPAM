@@ -78,7 +78,10 @@ class EmotionSpamer extends BaseModule {
             },
             getDelayMs: () => resolveIntervalDelay(timeinterval, timeintervalMax, randomize),
             timeLimitMs: formatTime(timelimit),
-            onTimeLimit: () => this.stop()
+            onTimeLimit: () => {
+                this.stop()
+                this.moduleStore.updateSaveSpamerStatusList(roomid, 'EmotionSpam', false)
+            }
         })
     }
 
