@@ -35,7 +35,8 @@ export default defineConfig({
                     'api.bilibili.com',
                     'api.live.bilibili.com',
                     'live.bilibili.com',
-                    'api.github.com'
+                    'api.github.com',
+                    'github.com'
                 ]
             },
             build: {
