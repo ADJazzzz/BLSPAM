@@ -69,7 +69,7 @@ const handleOpenPanel = () => {
             :bordered="false"
             @click="handleOpenPanel"
         >
-            <n-popover trigger="hover">
+            <n-popover trigger="hover" :disabled="!roomInfoText">
                 <template #trigger>
                     <n-badge dot processing :offset="[-1, 2]" :type="badgeType">
                         <n-icon :component="AppIcon" :size="24" />

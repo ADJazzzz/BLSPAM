@@ -22,7 +22,7 @@ function toRoomInfoItem(item: unknown): roomInfoItem | null {
     const statusText = (item as { statusText?: string }).statusText
     const updateTime = (item as { updateTime?: number }).updateTime
     if (typeof uname !== 'string' || uname.length === 0) return null
-    if (typeof roomid !== 'number' || !Number.isFinite(roomid)) return null
+    if (typeof roomid !== 'number' || !Number.isSafeInteger(roomid) || roomid <= 0) return null
     return {
         uname,
         roomid,
