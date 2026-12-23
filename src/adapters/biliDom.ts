@@ -71,24 +71,27 @@ export interface DanmakuObserverCallbacks {
     onDanmaku: (node: HTMLElement, msg: string) => void
     onInvalid: (node: HTMLElement, reason: 'missing_data' | 'missing_reply_uname') => void
     onRemoved?: (node: HTMLElement) => void
+    includeExisting?: boolean
 }
 
 export function observeDanmakuList(callbacks: DanmakuObserverCallbacks): () => void {
     const dmArea = dq(BILI_SELECTORS.chatItems)
     if (!dmArea) return () => {}
 
+    const handleAddedNode = (node: Node) => {
+        if (!(node instanceof HTMLElement)) return
+        const parsed = parseDanmakuNode(node)
+        if (parsed.status === 'ignore') return
+        if (parsed.status === 'invalid') {
+            callbacks.onInvalid(node, parsed.reason)
+            return
+        }
+        callbacks.onDanmaku(node, parsed.msg)
+    }
+
     const observer = new MutationObserver((mutationsList) => {
         for (const mutation of mutationsList) {
-            mutation.addedNodes.forEach((node) => {
-                if (!(node instanceof HTMLElement)) return
-                const parsed = parseDanmakuNode(node)
-                if (parsed.status === 'ignore') return
-                if (parsed.status === 'invalid') {
-                    callbacks.onInvalid(node, parsed.reason)
-                    return
-                }
-                callbacks.onDanmaku(node, parsed.msg)
-            })
+            mutation.addedNodes.forEach(handleAddedNode)
             if (callbacks.onRemoved) {
                 mutation.removedNodes.forEach((node) => {
                     if (node instanceof HTMLElement) {
@@ -100,6 +103,11 @@ export function observeDanmakuList(callbacks: DanmakuObserverCallbacks): () => v
     })
 
     observer.observe(dmArea, { childList: true, subtree: false })
+
+    if (callbacks.includeExisting !== false) {
+        Array.from(dmArea.children).forEach(handleAddedNode)
+    }
+
     return () => observer.disconnect()
 }
 

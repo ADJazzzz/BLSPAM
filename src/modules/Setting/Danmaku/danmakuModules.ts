@@ -1,4 +1,4 @@
-import { h, render, Fragment } from 'vue'
+import { h, render, Fragment, watch, type WatchStopHandle } from 'vue'
 import { NButton, NIcon, NConfigProvider } from 'naive-ui'
 import type { MessageApi, NotificationApi } from 'naive-ui'
 import {
@@ -28,6 +28,9 @@ export interface DanmakuModulesDeps extends BaseModuleDeps {
     notify?: () => DanmakuDiscreteAPI
     getRoomId?: () => number | undefined
     getTheme?: () => 'light' | 'dark'
+    observeList?: typeof observeDanmakuList
+    createMenuController?: typeof createDanmakuMenuController
+    createActionContainer?: typeof createDanmakuActionContainer
 }
 
 class danmakuModules extends BaseModule {
@@ -36,9 +39,13 @@ class danmakuModules extends BaseModule {
     private notify: () => DanmakuDiscreteAPI
     private getRoomId: () => number | undefined
     private getTheme: () => 'light' | 'dark'
+    private observeList: typeof observeDanmakuList
+    private createActionContainer: typeof createDanmakuActionContainer
     private menuController: DanmakuMenuController
     private mountedContainers = new Map<HTMLElement, HTMLElement>()
+    private menuListeners = new Map<HTMLElement, () => void>()
     private stopObserving: (() => void) | null = null
+    private stopConfigWatcher: WatchStopHandle | null = null
 
     private get discreteAPI(): DanmakuDiscreteAPI {
         return this.notify()
@@ -51,7 +58,10 @@ class danmakuModules extends BaseModule {
             deps.notify ?? (() => useDiscreteAPI(['message', 'notification']) as DanmakuDiscreteAPI)
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getTheme = deps.getTheme ?? (() => useUIStore().uiConfig.theme)
-        this.menuController = createDanmakuMenuController({
+        this.observeList = deps.observeList ?? observeDanmakuList
+        this.createActionContainer = deps.createActionContainer ?? createDanmakuActionContainer
+        const createMenu = deps.createMenuController ?? createDanmakuMenuController
+        this.menuController = createMenu({
             theme: {
                 textColor: BILI_PALETTE.light.text2,
                 textHoverColor: BILI_PALETTE.brandPink,
@@ -82,25 +92,65 @@ class danmakuModules extends BaseModule {
         this.mountedContainers.delete(node)
     }
 
-    private dmOB() {
+    private unmountAllDirect() {
+        for (const container of this.mountedContainers.values()) {
+            render(null, container)
+            container.remove()
+        }
+        this.mountedContainers.clear()
+    }
+
+    private bindMenuListener(node: HTMLElement, msg: string) {
+        this.unbindMenuListener(node)
+        const listener = () => this.menuController.show(msg)
+        node.addEventListener('click', listener)
+        this.menuListeners.set(node, listener)
+    }
+
+    private unbindMenuListener(node: HTMLElement) {
+        const listener = this.menuListeners.get(node)
+        if (!listener) return
+        node.removeEventListener('click', listener)
+        this.menuListeners.delete(node)
+    }
+
+    private unbindAllMenuListeners() {
+        for (const [node, listener] of this.menuListeners.entries()) {
+            node.removeEventListener('click', listener)
+        }
+        this.menuListeners.clear()
+    }
+
+    private deactivate() {
         this.stopObserving?.()
-        this.stopObserving = observeDanmakuList({
+        this.stopObserving = null
+        this.unmountAllDirect()
+        this.unbindAllMenuListeners()
+        this.menuController.dispose()
+    }
+
+    private dmOB(mode: 'menu' | 'direct') {
+        this.deactivate()
+        this.stopObserving = this.observeList({
             onInvalid: (node, reason) => this.handleInvalidNode(node, reason),
             onDanmaku: (node, msg) => {
-                if (this.config.mode === 'menu') {
-                    node.addEventListener('click', () => this.menuController.show(msg))
+                if (mode === 'menu') {
+                    this.bindMenuListener(node, msg)
                 } else {
                     this.renderDirectly(node, msg)
                 }
             },
-            onRemoved: (node) => this.unmountDirect(node)
+            onRemoved: (node) => {
+                this.unmountDirect(node)
+                this.unbindMenuListener(node)
+            }
         })
     }
 
     private renderDirectly(node: HTMLElement, msg: string) {
-        const btnContainer = createDanmakuActionContainer(node)
-        if (!btnContainer) return
         this.unmountDirect(node)
+        const btnContainer = this.createActionContainer(node)
+        if (!btnContainer) return
         this.mountedContainers.set(node, btnContainer)
 
         const { theme, themeOverrides } = getBiliThemeConfig(this.getTheme())
@@ -182,10 +232,32 @@ class danmakuModules extends BaseModule {
         }
     }
 
-    public async run() {
-        if (this.config.enable) {
-            this.dmOB()
+    public dispose(): void {
+        if (this.stopConfigWatcher) {
+            this.stopConfigWatcher()
+            this.stopConfigWatcher = null
         }
+        this.deactivate()
+    }
+
+    public async run(): Promise<void> {
+        this.dispose()
+        this.stopConfigWatcher = watch(
+            () =>
+                [
+                    this.config.enable,
+                    this.config.mode,
+                    this.config.enable && this.config.mode === 'direct' ? this.getTheme() : null
+                ] as const,
+            ([enable, mode]) => {
+                if (enable) {
+                    this.dmOB(mode)
+                } else {
+                    this.deactivate()
+                }
+            },
+            { immediate: true }
+        )
     }
 }
 
