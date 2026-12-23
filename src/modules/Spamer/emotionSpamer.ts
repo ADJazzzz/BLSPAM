@@ -1,7 +1,8 @@
 import { biliApi } from '@/modules/biliApi'
 import { sendWithFeedback, type NotifyResolver } from '@/modules/sendWithFeedback'
 import { useBiliStore } from '@/stores/useBiliStore'
-import type { BiliAPIMethods } from '@/types'
+import { filterAvailableEmotions } from '@/utils/emotion'
+import type { BiliAPIMethods, BiliAPIResponse } from '@/types'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
 
@@ -9,6 +10,7 @@ export interface EmotionSpamerDeps extends BaseModuleDeps {
     api?: Pick<BiliAPIMethods, 'sendEmotion'>
     notify?: NotifyResolver
     getRoomId?: () => number | undefined
+    getEmotionData?: () => BiliAPIResponse.GetEmoticons.EmoticonPackage[]
 }
 
 class EmotionSpamer extends BaseModule {
@@ -17,12 +19,14 @@ class EmotionSpamer extends BaseModule {
     private api: Pick<BiliAPIMethods, 'sendEmotion'>
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
+    private getEmotionData: () => BiliAPIResponse.GetEmoticons.EmoticonPackage[]
 
     constructor(moduleName: string, deps: EmotionSpamerDeps = {}) {
         super(moduleName, deps)
         this.api = deps.api ?? biliApi
         this.notify = deps.notify
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
+        this.getEmotionData = deps.getEmotionData ?? (() => useBiliStore().emotionData)
     }
 
     public start(): void {
@@ -33,10 +37,19 @@ class EmotionSpamer extends BaseModule {
             return
         }
 
-        const emotions = this.config.msgByRoom[String(roomid)] ?? []
+        const rawEmotions = this.config.msgByRoom[String(roomid)] ?? []
+        const emotions = filterAvailableEmotions(rawEmotions, this.getEmotionData())
+        const invalidCount = new Set(rawEmotions).size - emotions.length
+        if (invalidCount > 0) {
+            this.logger.warn(`已过滤 ${invalidCount} 个已下架或无使用权限的表情`)
+        }
         if (emotions.length === 0) {
             this.moduleStore.runningState.EmotionSpam = false
-            this.logger.warn('表情独轮车已选表情为空，已跳过启动')
+            this.logger.warn(
+                rawEmotions.length > 0
+                    ? '表情独轮车已选表情均已失效或无使用权限，已跳过启动'
+                    : '表情独轮车已选表情为空，已跳过启动'
+            )
             return
         }
 

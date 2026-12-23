@@ -19,6 +19,11 @@ import {
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
+import {
+    filterAvailableEmotions,
+    getSendableEmotionPackages,
+    resolveAvailableEmotions
+} from '@/utils/emotion'
 import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const biliStore = useBiliStore()
@@ -26,9 +31,7 @@ const moduleStore = useModuleStore()
 const uiStore = useUIStore()
 const message = useMessage()
 
-const allEmotionPackages = computed(() =>
-    biliStore.emotionData.filter((data) => data.pkg_id !== 100)
-)
+const allEmotionPackages = computed(() => getSendableEmotionPackages(biliStore.emotionData))
 const roomEmotionPackages = computed(() =>
     allEmotionPackages.value.filter((data) => data.pkg_type === 2)
 )
@@ -39,20 +42,20 @@ const currentRoomID = computed<number | null>(() => biliStore.currentRoomId)
 const currentRoomKey = computed<string | null>(() =>
     currentRoomID.value !== null ? String(currentRoomID.value) : null
 )
-const currentRoomEmotionMsg = computed(() => {
+const rawRoomEmotionMsg = computed(() => {
     if (!currentRoomKey.value) return []
     return moduleStore.moduleConfig.EmotionSpam.msgByRoom[currentRoomKey.value] ?? []
 })
+const currentRoomEmotionMsg = computed(() =>
+    filterAvailableEmotions(rawRoomEmotionMsg.value, biliStore.emotionData)
+)
 const selectedEmotionPackage = computed(() => {
     const selectedID = moduleStore.moduleConfig.EmotionSpam.emotionViewSelectedID
     return allEmotionPackages.value.find((data) => data.pkg_id === selectedID) ?? null
 })
-const selectedEmotionList = computed(() => {
-    const allEmotions = allEmotionPackages.value.flatMap((pkg) => pkg.emoticons)
-    return currentRoomEmotionMsg.value
-        .map((unique) => allEmotions.find((emotion) => emotion.emoticon_unique === unique))
-        .filter((emotion): emotion is NonNullable<typeof emotion> => Boolean(emotion))
-})
+const selectedEmotionList = computed(() =>
+    resolveAvailableEmotions(rawRoomEmotionMsg.value, biliStore.emotionData)
+)
 
 const updateCurrentRoomEmotionMsg = (value: (string | number)[]) => {
     if (!currentRoomKey.value) return
@@ -93,7 +96,11 @@ const rules = {
 const handleStartSpamer = () => {
     const intervalError = validateIntervalConfig(moduleStore.moduleConfig.EmotionSpam)
     if (currentRoomEmotionMsg.value.length === 0) {
-        message.error('没选表情你车什么?')
+        message.error(
+            rawRoomEmotionMsg.value.length > 0
+                ? '已选表情均已失效或无使用权限，请重新选择'
+                : '没选表情你车什么?'
+        )
     } else if (
         intervalError === 'missing_min' ||
         moduleStore.moduleConfig.EmotionSpam.timelimit === null
