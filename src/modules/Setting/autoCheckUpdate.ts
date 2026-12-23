@@ -15,6 +15,20 @@ export interface AutoCheckUpdateDeps extends BaseModuleDeps {
 }
 
 const UPDATE_REQUEST_TIMEOUT_MS = 10000
+const RELEASES_LATEST_PAGE_URL = 'https://github.com/ADJazzzz/BLSPAM/releases/latest'
+
+export function resolveReleaseDownloadUrl(
+    release: Pick<GitHubAPI.ReleasesLatest.Response, 'assets' | 'html_url'>
+): string {
+    const assets = Array.isArray(release.assets) ? release.assets : []
+    const minAsset = assets.find(
+        (asset) =>
+            typeof asset?.name === 'string' &&
+            asset.name.toLowerCase().endsWith('.min.user.js') &&
+            Boolean(asset.browser_download_url)
+    )
+    return minAsset?.browser_download_url || release.html_url || RELEASES_LATEST_PAGE_URL
+}
 
 class checkUpdate extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.autoCheckUpdate
@@ -100,6 +114,7 @@ class checkUpdate extends BaseModule {
                 })
             }
         } else if (compareRes === -1) {
+            const installUrl = resolveReleaseDownloadUrl(getGitHubAPI)
             this.logger.log(`发现新版本：${getGitHubAPI.tag_name}`)
             notification.create({
                 title: `发现新版本：${getGitHubAPI.tag_name}`,
@@ -123,7 +138,7 @@ class checkUpdate extends BaseModule {
                             text: true,
                             type: 'primary',
                             style: 'margin-right: 10px',
-                            onClick: () => this.openUrl(getGitHubAPI.assets[0].browser_download_url)
+                            onClick: () => this.openUrl(installUrl)
                         },
                         {
                             default: () => '安装'
