@@ -2,7 +2,7 @@ type SpamerMode = 'TextSpam' | 'EmotionSpam' | 'Favorites'
 
 interface modulesConfig {
     TextSpam: {
-        msg: string
+        msgByRoom: Record<string, string>
         timeinterval: number
         timeintervalMax: number
         randomize: boolean

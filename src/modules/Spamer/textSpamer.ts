@@ -1,6 +1,6 @@
 import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
-import { clampTextInterval } from '@/utils/danmaku'
+import { clampTextInterval, getRoomTextMsg } from '@/utils/danmaku'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
@@ -48,7 +48,8 @@ class TextSpamer extends BaseModule {
             )
         }
 
-        const msgs = splitAndSliceDanmaku(this.textConfig.msg, effectiveTextInterval)
+        const roomMsg = getRoomTextMsg(this.textConfig, roomid)
+        const msgs = splitAndSliceDanmaku(roomMsg, effectiveTextInterval)
         if (msgs.length === 0) {
             this.moduleStore.runningState.TextSpam = false
             this.logger.warn('文字独轮车发送内容为空，已跳过启动')

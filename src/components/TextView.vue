@@ -12,12 +12,18 @@ import {
     useMessage,
     NIcon,
     NAvatar,
-    NSwitch
+    NSwitch,
+    NText
 } from 'naive-ui'
 import { useUIStore } from '@/stores/useUIStore'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
+import {
+    clampTextInterval,
+    getDanmakuLength,
+    getRoomTextMsg,
+    setRoomTextMsg
+} from '@/utils/danmaku'
 import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 
@@ -25,6 +31,23 @@ const uiStore = useUIStore()
 const moduleStore = useModuleStore()
 const biliStore = useBiliStore()
 const message = useMessage()
+
+const currentRoomId = computed<number | null>(() => biliStore.currentRoomId)
+const currentRoomKey = computed<string | null>(() =>
+    currentRoomId.value !== null ? String(currentRoomId.value) : null
+)
+const currentRoomMsg = computed<string>(() =>
+    getRoomTextMsg(moduleStore.moduleConfig.TextSpam, currentRoomId.value)
+)
+
+const updateCurrentRoomMsg = (val: string) => {
+    setRoomTextMsg(moduleStore.moduleConfig.TextSpam, currentRoomId.value, val ?? '')
+}
+
+const handleAppendEmotion = (emoji: string) => {
+    if (moduleStore.runningState.TextSpam || !currentRoomKey.value) return
+    updateCurrentRoomMsg(currentRoomMsg.value + emoji)
+}
 
 const maxDanmakuLength = computed<number | undefined>(() => {
     const len = biliStore.infoByuser?.property.danmu.length
@@ -42,10 +65,7 @@ const isTextIntervalExceeded = computed(() => {
 
 const handleStartSpamer = () => {
     const intervalError = validateIntervalConfig(moduleStore.moduleConfig.TextSpam)
-    if (
-        moduleStore.moduleConfig.TextSpam.msg === '' ||
-        moduleStore.moduleConfig.TextSpam.msg === null
-    ) {
+    if (currentRoomMsg.value === '') {
         message.error('没内容你车什么?')
     } else if (
         moduleStore.moduleConfig.TextSpam.textinterval === null ||
@@ -69,7 +89,7 @@ const handleStartSpamer = () => {
         uiStore.uiConfig.isShowPanel = false
         moduleStore.startSpamer('TextSpam')
         moduleStore.updateSaveSpamerStatusList(
-            biliStore.currentRoomId ?? undefined,
+            currentRoomId.value ?? undefined,
             'TextSpam',
             true,
             biliStore.masterInfo?.info?.uname
@@ -78,7 +98,7 @@ const handleStartSpamer = () => {
 }
 const handleStopSpamer = () => {
     moduleStore.stopSpamer('TextSpam')
-    moduleStore.updateSaveSpamerStatusList(biliStore.currentRoomId ?? undefined, 'TextSpam', false)
+    moduleStore.updateSaveSpamerStatusList(currentRoomId.value ?? undefined, 'TextSpam', false)
 }
 
 const rules = computed(() => ({
@@ -120,7 +140,7 @@ const rules = computed(() => ({
         message: '没内容你车什么',
         trigger: ['input', 'blur'],
         validator: () => {
-            return moduleStore.moduleConfig.TextSpam.msg.length > 0
+            return currentRoomMsg.value.length > 0
         }
     }
 }))
@@ -234,13 +254,23 @@ const rules = computed(() => ({
                 </n-form-item>
             </n-flex>
         </n-form-item>
-        <n-form-item label="发送内容" path="msg">
+        <n-form-item path="msg">
+            <template #label>
+                <n-flex align="center" :size="8">
+                    <span>发送内容</span>
+                    <n-text v-if="currentRoomKey" depth="3" style="font-size: 12px">
+                        当前房间({{ currentRoomKey }})独立保存
+                    </n-text>
+                </n-flex>
+            </template>
             <n-input
                 round
                 clearable
                 type="textarea"
                 show-count
-                v-model:value="moduleStore.moduleConfig.TextSpam.msg"
+                :value="currentRoomMsg"
+                :disabled="!currentRoomKey"
+                @update:value="updateCurrentRoomMsg"
                 placeholder="车了可能会被禁，但不车就等于一直被禁"
                 rows="5"
             >
@@ -276,7 +306,7 @@ const rules = computed(() => ({
                             :src="data.url"
                             object-fit="contain"
                             style="cursor: pointer"
-                            @click="moduleStore.moduleConfig.TextSpam.msg += data.emoji"
+                            @click="handleAppendEmotion(data.emoji)"
                         />
                     </div>
                 </div>

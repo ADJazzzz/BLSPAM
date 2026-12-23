@@ -15,7 +15,7 @@ class Storage {
                 if (Object.keys(default_config_item[key]).length === 0) {
                     result[key] = _.isPlainObject(current_config_item?.[key])
                         ? current_config_item[key]
-                        : default_config_item[key]
+                        : {}
                     return
                 }
                 // 对嵌套对象递归合并

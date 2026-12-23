@@ -21,7 +21,7 @@ import _ from 'lodash'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
+import { clampTextInterval, getDanmakuLength, setRoomTextMsg } from '@/utils/danmaku'
 import { validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
@@ -191,7 +191,15 @@ const handleSendToText = () => {
     )
     if (currentPanel) {
         if (!_.isEmpty(currentPanel.msg)) {
-            moduleStore.moduleConfig.TextSpam.msg = currentPanel.msg
+            if (biliStore.currentRoomId === null) {
+                message.error('未获取到当前房间信息')
+                return
+            }
+            setRoomTextMsg(
+                moduleStore.moduleConfig.TextSpam,
+                biliStore.currentRoomId,
+                currentPanel.msg
+            )
             uiStore.uiConfig.activeMenuIndex = 'TextView'
         } else {
             message.error('没有内容发什么')

@@ -14,7 +14,7 @@ export default {
     },
     modules: {
         TextSpam: {
-            msg: '车',
+            msgByRoom: {},
             timeinterval: 5,
             timeintervalMax: 5,
             randomize: false,

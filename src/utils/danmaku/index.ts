@@ -252,6 +252,27 @@ const joinTokens = (tokens: DanmakuToken[], start: number, end: number): string 
     return text
 }
 
+export interface TextMsgConfig {
+    msgByRoom: Record<string, string>
+}
+
+export const getRoomTextMsg = (
+    config: TextMsgConfig,
+    roomId: number | string | null | undefined
+): string => {
+    if (roomId === null || roomId === undefined) return ''
+    return config.msgByRoom[String(roomId)] ?? ''
+}
+
+export const setRoomTextMsg = (
+    config: TextMsgConfig,
+    roomId: number | string | null | undefined,
+    msg: string
+): void => {
+    if (roomId === null || roomId === undefined) return
+    config.msgByRoom[String(roomId)] = msg
+}
+
 export const clampTextInterval = (textInterval: number, maxLength?: number | null): number => {
     const normalized = Number.isFinite(textInterval) ? Math.floor(textInterval) : 1
     const base = Math.max(1, normalized)
