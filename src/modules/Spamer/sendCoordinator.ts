@@ -1,21 +1,10 @@
 import { watch, type WatchStopHandle } from 'vue'
 import { useModuleStore } from '@/stores/useModuleStore'
 import Storage, { STORAGE_KEYS } from '@/utils/storage'
-import {
-    DEFAULT_MIN_SEND_INTERVAL_SEC,
-    MAX_SEND_INTERVAL_SEC,
-    MIN_SEND_INTERVAL_SEC,
-    normalizeMinSendIntervalSec
-} from '@/utils/ui/intervalValidation'
+import { normalizeMinSendIntervalSec } from '@/utils/ui/intervalValidation'
 import type { ScheduledSendHandle, SendCoordinatorLike } from './spamScheduler'
 
 export const SEND_COORDINATOR_STORAGE_KEY = STORAGE_KEYS.sendCoordinatorLease
-export {
-    DEFAULT_MIN_SEND_INTERVAL_SEC,
-    MIN_SEND_INTERVAL_SEC,
-    MAX_SEND_INTERVAL_SEC,
-    normalizeMinSendIntervalSec
-}
 
 const CLOCK_FUTURE_TOLERANCE_MS = 5000
 const SLOW_SEND_REFRESH_THRESHOLD_MS = 300
@@ -143,11 +132,7 @@ export class SendCoordinator implements SendCoordinatorLike {
     private getMinIntervalMs(): number {
         const config = this.getConfig()
         if (!config?.enable) return 0
-        const raw = config.minInterval
-        if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
-            return DEFAULT_MIN_SEND_INTERVAL_SEC * 1000
-        }
-        return Math.round(Math.min(MAX_SEND_INTERVAL_SEC, raw) * 1000)
+        return Math.round(normalizeMinSendIntervalSec(config.minInterval) * 1000)
     }
 
     public isEnabled(): boolean {

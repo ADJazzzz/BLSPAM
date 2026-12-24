@@ -37,6 +37,7 @@
 - 修复关闭「保持独轮车开关状态」期间启动并经活跃直播间面板停止后，再开启保持开关会导致已停房间复活，以及输入纯换行等被模块拒绝启动的内容仍误写入幽灵保持记录的问题
 - 修复收藏夹标签页编号不连续时删除当前激活标签页会错误跳转至不存在的 `name - 1` 标签页的问题（现按剩余面板位置回退至有效标签页）
 - 修复 `QuickSender` 直接读取 `sendCoordinator.enable` 导致注入协调器接缝在全局开关关闭时失效，以及分段快捷发送中途关闭协调器后跳过回退延时产生 0ms 连发的问题
+- 修复 `SendCoordinator` 未复用 `normalizeMinSendIntervalSec` 导致非法或过小 `minInterval`（如 `0.1`）绕过 `0.5s` 下限保护的问题，并移除 `sendCoordinator.ts` 中无消费者的重复常量与函数转导出
 
 ## [1.9.0](https://github.com/ADJazzzz/BLSPAM/compare/1.8.2...1.9.0) 2026-12-21
 
