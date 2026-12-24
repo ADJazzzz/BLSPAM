@@ -10,9 +10,12 @@ type SaveSpamerStatusListItem =
 export type CoreModulesConfig = Record<string, any>
 export type SendCoordinatorSettings = modulesConfig['setting']['sendCoordinator']
 
+type SplitDomainKind = 'plainObject' | 'saveSpamerStatusList'
+
 interface SplitDomainSpec {
     key: string
     path: readonly string[]
+    kind: SplitDomainKind
     normalize: (raw: unknown) => unknown
 }
 
@@ -20,26 +23,31 @@ const SPLIT_DOMAIN_SPECS: readonly SplitDomainSpec[] = [
     {
         key: STORAGE_KEYS.textSpamMsgByRoom,
         path: ['TextSpam', 'msgByRoom'],
+        kind: 'plainObject',
         normalize: (raw) => normalizeDict<string>(raw)
     },
     {
         key: STORAGE_KEYS.emotionSpamMsgByRoom,
         path: ['EmotionSpam', 'msgByRoom'],
+        kind: 'plainObject',
         normalize: (raw) => normalizeDict<string[]>(raw)
     },
     {
         key: STORAGE_KEYS.quickSendItemsByRoom,
         path: ['QuickSend', 'itemsByRoom'],
+        kind: 'plainObject',
         normalize: (raw) => normalizeDict<QuickSendEntry[]>(raw)
     },
     {
         key: STORAGE_KEYS.sendCoordinatorConfig,
         path: ['setting', 'sendCoordinator'],
+        kind: 'plainObject',
         normalize: normalizeSendCoordinator
     },
     {
         key: STORAGE_KEYS.saveSpamerStatusList,
         path: ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
+        kind: 'saveSpamerStatusList',
         normalize: normalizeSaveSpamerStatusList
     }
 ]
@@ -449,6 +457,73 @@ function createPlainObjectDomainBinding<T extends Record<string, any>>(params: {
     return binding
 }
 
+function createSaveSpamerStatusListDomainBinding(
+    spec: SplitDomainSpec,
+    moduleConfig: modulesConfig,
+    adapter: StorageAdapter,
+    debounceMs: number
+): DomainBinding {
+    const getList = () => getAtPath(moduleConfig, spec.path) as SaveSpamerStatusListItem[]
+    const normalize = (raw: unknown) => spec.normalize(raw) as SaveSpamerStatusListItem[]
+    let base = _.cloneDeep(getList())
+
+    const flush = () => {
+        const local = getList()
+        if (_.isEqual(base, local)) return
+        const latest = readDomainValue(adapter, spec.key, spec.path, normalize)
+        const next = applySaveSpamerStatusListDiff3Way(latest, base, local)
+        adapter.set(spec.key, next)
+        base = _.cloneDeep(next)
+        syncReactiveArrayInPlace(getList(), next)
+    }
+
+    const scheduleFlush =
+        debounceMs > 0 ? _.debounce(flush, debounceMs) : Object.assign(flush, { cancel: () => {} })
+
+    const stopWatch = watch(getList, () => scheduleFlush(), { deep: true })
+    const unsub = adapter.subscribeRemote?.(spec.key, (newValue) => {
+        const remote = normalize(newValue)
+        const local = getList()
+        const mergedLocal = applySaveSpamerStatusListDiff3Way(remote, base, local)
+        base = _.cloneDeep(remote)
+        syncReactiveArrayInPlace(getList(), mergedLocal)
+    })
+
+    return {
+        flush: () => {
+            scheduleFlush.cancel()
+            flush()
+        },
+        cancel: () => scheduleFlush.cancel(),
+        stopWatch,
+        unsubscribe: typeof unsub === 'function' ? unsub : null
+    }
+}
+
+function createSplitDomainBinding(
+    spec: SplitDomainSpec,
+    moduleConfig: modulesConfig,
+    adapter: StorageAdapter,
+    debounceMs: number
+): DomainBinding {
+    if (spec.kind === 'saveSpamerStatusList') {
+        return createSaveSpamerStatusListDomainBinding(spec, moduleConfig, adapter, debounceMs)
+    }
+
+    const getObj = () => getAtPath(moduleConfig, spec.path) as Record<string, any>
+    const normalize = (raw: unknown) => spec.normalize(raw) as Record<string, any>
+    return createPlainObjectDomainBinding<Record<string, any>>({
+        key: spec.key,
+        adapter,
+        debounceMs,
+        getLocal: getObj,
+        readLatest: () => readDomainValue(adapter, spec.key, spec.path, normalize),
+        normalizeRemote: normalize,
+        applyToLocal: (next) => syncReactiveObjectInPlace(getObj(), next),
+        watchSource: getObj
+    })
+}
+
 export function createModuleConfigSync(
     moduleConfig: modulesConfig,
     options: ModuleConfigSyncOptions = {}
@@ -479,137 +554,11 @@ export function createModuleConfigSync(
             watchSource: () => extractCoreModules(moduleConfig)
         })
 
-        const textMsgBinding = createPlainObjectDomainBinding<Record<string, string>>({
-            key: STORAGE_KEYS.textSpamMsgByRoom,
-            adapter,
-            debounceMs,
-            getLocal: () => moduleConfig.TextSpam.msgByRoom,
-            readLatest: () =>
-                readDomainValue(
-                    adapter,
-                    STORAGE_KEYS.textSpamMsgByRoom,
-                    ['TextSpam', 'msgByRoom'],
-                    (raw) => normalizeDict<string>(raw)
-                ),
-            normalizeRemote: (raw) => normalizeDict<string>(raw),
-            applyToLocal: (next) =>
-                syncReactiveObjectInPlace(moduleConfig.TextSpam.msgByRoom, next),
-            watchSource: () => moduleConfig.TextSpam.msgByRoom
-        })
-
-        const emotionMsgBinding = createPlainObjectDomainBinding<Record<string, string[]>>({
-            key: STORAGE_KEYS.emotionSpamMsgByRoom,
-            adapter,
-            debounceMs,
-            getLocal: () => moduleConfig.EmotionSpam.msgByRoom,
-            readLatest: () =>
-                readDomainValue(
-                    adapter,
-                    STORAGE_KEYS.emotionSpamMsgByRoom,
-                    ['EmotionSpam', 'msgByRoom'],
-                    (raw) => normalizeDict<string[]>(raw)
-                ),
-            normalizeRemote: (raw) => normalizeDict<string[]>(raw),
-            applyToLocal: (next) =>
-                syncReactiveObjectInPlace(moduleConfig.EmotionSpam.msgByRoom, next),
-            watchSource: () => moduleConfig.EmotionSpam.msgByRoom
-        })
-
-        const quickSendBinding = createPlainObjectDomainBinding<Record<string, QuickSendEntry[]>>({
-            key: STORAGE_KEYS.quickSendItemsByRoom,
-            adapter,
-            debounceMs,
-            getLocal: () => moduleConfig.QuickSend.itemsByRoom,
-            readLatest: () =>
-                readDomainValue(
-                    adapter,
-                    STORAGE_KEYS.quickSendItemsByRoom,
-                    ['QuickSend', 'itemsByRoom'],
-                    (raw) => normalizeDict<QuickSendEntry[]>(raw)
-                ),
-            normalizeRemote: (raw) => normalizeDict<QuickSendEntry[]>(raw),
-            applyToLocal: (next) =>
-                syncReactiveObjectInPlace(moduleConfig.QuickSend.itemsByRoom, next),
-            watchSource: () => moduleConfig.QuickSend.itemsByRoom
-        })
-
-        const sendCoordinatorBinding = createPlainObjectDomainBinding<SendCoordinatorSettings>({
-            key: STORAGE_KEYS.sendCoordinatorConfig,
-            adapter,
-            debounceMs,
-            getLocal: () => moduleConfig.setting.sendCoordinator,
-            readLatest: () =>
-                readDomainValue(
-                    adapter,
-                    STORAGE_KEYS.sendCoordinatorConfig,
-                    ['setting', 'sendCoordinator'],
-                    normalizeSendCoordinator
-                ),
-            normalizeRemote: normalizeSendCoordinator,
-            applyToLocal: (next) =>
-                syncReactiveObjectInPlace(moduleConfig.setting.sendCoordinator, next),
-            watchSource: () => moduleConfig.setting.sendCoordinator
-        })
-
-        const statusListBinding = (() => {
-            let base = _.cloneDeep(moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList)
-            const flush = () => {
-                const local = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
-                if (_.isEqual(base, local)) return
-                const latest = readDomainValue(
-                    adapter,
-                    STORAGE_KEYS.saveSpamerStatusList,
-                    ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
-                    normalizeSaveSpamerStatusList
-                )
-                const next = applySaveSpamerStatusListDiff3Way(latest, base, local)
-                adapter.set(STORAGE_KEYS.saveSpamerStatusList, next)
-                base = _.cloneDeep(next)
-                syncReactiveArrayInPlace(
-                    moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList,
-                    next
-                )
-            }
-            const scheduleFlush =
-                debounceMs > 0
-                    ? _.debounce(flush, debounceMs)
-                    : Object.assign(flush, { cancel: () => {} })
-            const stopWatch = watch(
-                () => moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList,
-                () => scheduleFlush(),
-                { deep: true }
-            )
-            const unsub = adapter.subscribeRemote?.(
-                STORAGE_KEYS.saveSpamerStatusList,
-                (newValue) => {
-                    const remote = normalizeSaveSpamerStatusList(newValue)
-                    const local = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
-                    const mergedLocal = applySaveSpamerStatusListDiff3Way(remote, base, local)
-                    base = _.cloneDeep(remote)
-                    syncReactiveArrayInPlace(
-                        moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList,
-                        mergedLocal
-                    )
-                }
-            )
-            return {
-                flush: () => {
-                    scheduleFlush.cancel()
-                    flush()
-                },
-                cancel: () => scheduleFlush.cancel(),
-                stopWatch,
-                unsubscribe: typeof unsub === 'function' ? unsub : null
-            } satisfies DomainBinding
-        })()
-
         bindings = [
             coreBinding,
-            textMsgBinding,
-            emotionMsgBinding,
-            quickSendBinding,
-            sendCoordinatorBinding,
-            statusListBinding
+            ...SPLIT_DOMAIN_SPECS.map((spec) =>
+                createSplitDomainBinding(spec, moduleConfig, adapter, debounceMs)
+            )
         ]
     }
 

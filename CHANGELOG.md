@@ -27,6 +27,7 @@
 - 分离 `loader.ts` 中的 `RunnableModule` 生命周期模块与按需服务（`QuickSender` 改为对象组合并移除空 `run()`），并删除未使用的 `updateRoomInfoItem` 导出
 - 将 `moduleSync.ts` 改为由单一声明式 `SPLIT_DOMAIN_SPECS` 派生核心配置结构、监听与原地同步（消除 6 处手工字段枚举，新增核心字段仅需更新 `MonkeyStorage.d.ts` 与 `defaultValues.ts` 即可自动持久化与跨标签同步）
 - 调整 `createCrossTabChannel` 为每次调用时动态解析默认存储适配器，统一由 `SendCoordinator` 与 `RoomPresence` 复用 `channel.subscribeRemote` 并移除多余的 `subscribeRemoteGmKey` 包装
+- 将 `createModuleConfigSync` 改为遍历 `SPLIT_DOMAIN_SPECS` 自动生成全部子键绑定，消除第二份手工分键清单（新增分键领域仅需更新 `STORAGE_KEYS` 与 `SPLIT_DOMAIN_SPECS`）
 
 ### 修复
 
