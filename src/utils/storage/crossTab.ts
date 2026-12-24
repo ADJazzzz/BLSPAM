@@ -29,11 +29,10 @@ export function addPageLifecycleListener(
     handlers: PageLifecycleHandlers,
     target: PageLifecycleTarget = window
 ): () => void {
-    const exitEvents = ['beforeunload', 'pagehide', 'unload'] as const
     let exited = false
     let disposed = false
 
-    const handleExit = () => {
+    const handlePageHide = () => {
         if (disposed || exited) return
         exited = true
         handlers.onExit()
@@ -46,17 +45,13 @@ export function addPageLifecycleListener(
         handlers.onRestore?.()
     }
 
-    for (const event of exitEvents) {
-        target.addEventListener(event, handleExit)
-    }
+    target.addEventListener('pagehide', handlePageHide)
     target.addEventListener('pageshow', handlePageShow)
 
     return () => {
         if (disposed) return
         disposed = true
-        for (const event of exitEvents) {
-            target.removeEventListener(event, handleExit)
-        }
+        target.removeEventListener('pagehide', handlePageHide)
         target.removeEventListener('pageshow', handlePageShow)
     }
 }
