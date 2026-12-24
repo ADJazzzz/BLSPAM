@@ -25,6 +25,7 @@
 - 移除导入期 `globalSendCoordinator` 单例，改为在 `loader.ts` 组合根创建并注入给各发送模块；将 `discreteApi` 主题源改为启动期注册并提供重置卸载接口（消除 `utils/ui → stores` 逆向依赖），同时为 `Storage` 增加可注入适配器接口以支持隔离测试
 - 抽离共享跨标签原语模块 `src/utils/storage/crossTab.ts`（`createTabId`、`subscribeRemoteGmKey`、`addPageLifecycleListener`），由 `RoomPresence` 与 `SendCoordinator` 复用并支持 bfcache `pageshow` 恢复监听
 - 分离 `loader.ts` 中的 `RunnableModule` 生命周期模块与按需服务（`QuickSender` 改为对象组合并移除空 `run()`），并删除未使用的 `updateRoomInfoItem` 导出
+- 将 `moduleSync.ts` 改为由单一声明式 `SPLIT_DOMAIN_SPECS` 派生核心配置结构、监听与原地同步（消除 6 处手工字段枚举，新增核心字段仅需更新 `MonkeyStorage.d.ts` 与 `defaultValues.ts` 即可自动持久化与跨标签同步）
 
 ### 修复
 

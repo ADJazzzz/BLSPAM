@@ -7,31 +7,48 @@ import { getDefaultStorageAdapter, STORAGE_KEYS, type StorageAdapter } from './g
 type SaveSpamerStatusListItem =
     modulesConfig['setting']['saveSpamerStatus']['saveSpamerStatusList'][number]
 
-export type CoreModulesConfig = {
-    TextSpam: Omit<modulesConfig['TextSpam'], 'msgByRoom'>
-    EmotionSpam: Omit<modulesConfig['EmotionSpam'], 'msgByRoom'>
-    Favorites: modulesConfig['Favorites']
-    setting: {
-        saveSpamerStatus: Omit<modulesConfig['setting']['saveSpamerStatus'], 'saveSpamerStatusList'>
-        autoCheckUpdate: modulesConfig['setting']['autoCheckUpdate']
-        danmakuModules: modulesConfig['setting']['danmakuModules']
-        danmakuDetail: modulesConfig['setting']['danmakuDetail']
-    }
-}
-
+export type CoreModulesConfig = Record<string, any>
 export type SendCoordinatorSettings = modulesConfig['setting']['sendCoordinator']
 
-const CORE_DEFAULTS: CoreModulesConfig = {
-    TextSpam: _.omit(defaultValues.modules.TextSpam, ['msgByRoom']),
-    EmotionSpam: _.omit(defaultValues.modules.EmotionSpam, ['msgByRoom']),
-    Favorites: defaultValues.modules.Favorites,
-    setting: {
-        saveSpamerStatus: _.omit(defaultValues.modules.setting.saveSpamerStatus, [
-            'saveSpamerStatusList'
-        ]),
-        autoCheckUpdate: defaultValues.modules.setting.autoCheckUpdate,
-        danmakuModules: defaultValues.modules.setting.danmakuModules,
-        danmakuDetail: defaultValues.modules.setting.danmakuDetail
+interface SplitDomainSpec {
+    key: string
+    path: readonly string[]
+    normalize: (raw: unknown) => unknown
+}
+
+const SPLIT_DOMAIN_SPECS: readonly SplitDomainSpec[] = [
+    {
+        key: STORAGE_KEYS.textSpamMsgByRoom,
+        path: ['TextSpam', 'msgByRoom'],
+        normalize: (raw) => normalizeDict<string>(raw)
+    },
+    {
+        key: STORAGE_KEYS.emotionSpamMsgByRoom,
+        path: ['EmotionSpam', 'msgByRoom'],
+        normalize: (raw) => normalizeDict<string[]>(raw)
+    },
+    {
+        key: STORAGE_KEYS.quickSendItemsByRoom,
+        path: ['QuickSend', 'itemsByRoom'],
+        normalize: (raw) => normalizeDict<QuickSendEntry[]>(raw)
+    },
+    {
+        key: STORAGE_KEYS.sendCoordinatorConfig,
+        path: ['setting', 'sendCoordinator'],
+        normalize: normalizeSendCoordinator
+    },
+    {
+        key: STORAGE_KEYS.saveSpamerStatusList,
+        path: ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
+        normalize: normalizeSaveSpamerStatusList
+    }
+]
+
+const SPLIT_PATH_KEYS = new Set<string>(SPLIT_DOMAIN_SPECS.map((spec) => spec.path.join('.')))
+const SPLIT_ANCESTOR_PATHS = new Set<string>()
+for (const spec of SPLIT_DOMAIN_SPECS) {
+    for (let i = 1; i < spec.path.length; i++) {
+        SPLIT_ANCESTOR_PATHS.add(spec.path.slice(0, i).join('.'))
     }
 }
 
@@ -75,36 +92,34 @@ function normalizeSendCoordinator(raw: unknown): SendCoordinatorSettings {
     ) as SendCoordinatorSettings
 }
 
+function cloneCoreWithoutSplitPaths(source: Record<string, any>, prefix = ''): CoreModulesConfig {
+    const result: Record<string, any> = {}
+    for (const key of Object.keys(source)) {
+        const fullPath = prefix ? `${prefix}.${key}` : key
+        if (SPLIT_PATH_KEYS.has(fullPath)) continue
+        const value = source[key]
+        if (SPLIT_ANCESTOR_PATHS.has(fullPath) && _.isPlainObject(value)) {
+            const child = cloneCoreWithoutSplitPaths(value, fullPath)
+            if (Object.keys(child).length > 0) {
+                result[key] = child
+            }
+            continue
+        }
+        result[key] = _.cloneDeep(value)
+    }
+    return result
+}
+
+function getCoreDefaults(): CoreModulesConfig {
+    return cloneCoreWithoutSplitPaths(defaultValues.modules as Record<string, any>)
+}
+
 function normalizeCoreModules(raw: unknown): CoreModulesConfig {
-    return mergeConfigs(raw, CORE_DEFAULTS) as CoreModulesConfig
+    return mergeConfigs(raw, getCoreDefaults()) as CoreModulesConfig
 }
 
 function extractCoreModules(config: modulesConfig): CoreModulesConfig {
-    return {
-        TextSpam: {
-            timeinterval: config.TextSpam.timeinterval,
-            timeintervalMax: config.TextSpam.timeintervalMax,
-            randomize: config.TextSpam.randomize,
-            textinterval: config.TextSpam.textinterval,
-            timelimit: config.TextSpam.timelimit
-        },
-        EmotionSpam: {
-            timeinterval: config.EmotionSpam.timeinterval,
-            timeintervalMax: config.EmotionSpam.timeintervalMax,
-            randomize: config.EmotionSpam.randomize,
-            emotionViewSelectedID: config.EmotionSpam.emotionViewSelectedID,
-            timelimit: config.EmotionSpam.timelimit
-        },
-        Favorites: config.Favorites,
-        setting: {
-            saveSpamerStatus: {
-                enable: config.setting.saveSpamerStatus.enable
-            },
-            autoCheckUpdate: config.setting.autoCheckUpdate,
-            danmakuModules: config.setting.danmakuModules,
-            danmakuDetail: config.setting.danmakuDetail
-        }
-    }
+    return cloneCoreWithoutSplitPaths(config as Record<string, any>)
 }
 
 export function applyPlainObjectDiff3Way<T extends Record<string, any>>(
@@ -228,17 +243,42 @@ export function applySaveSpamerStatusListDiff3Way(
     return next
 }
 
-function syncReactiveObjectInPlace(target: Record<string, any>, next: Record<string, any>): void {
+function syncReactiveObjectInPlace(
+    target: Record<string, any>,
+    next: Record<string, any>,
+    options?: { respectSplitPaths?: boolean; prefix?: string }
+): void {
+    const respectSplitPaths = options?.respectSplitPaths ?? false
+    const prefix = options?.prefix ?? ''
+
     for (const key of Object.keys(target)) {
+        const fullPath = prefix ? `${prefix}.${key}` : key
+        if (respectSplitPaths && SPLIT_PATH_KEYS.has(fullPath)) continue
+        if (
+            respectSplitPaths &&
+            SPLIT_ANCESTOR_PATHS.has(fullPath) &&
+            _.isPlainObject(target[key])
+        ) {
+            if (!Object.prototype.hasOwnProperty.call(next, key)) {
+                syncReactiveObjectInPlace(
+                    target[key],
+                    {},
+                    { respectSplitPaths: true, prefix: fullPath }
+                )
+            }
+            continue
+        }
         if (!Object.prototype.hasOwnProperty.call(next, key)) {
             delete target[key]
         }
     }
     for (const key of Object.keys(next)) {
+        const fullPath = prefix ? `${prefix}.${key}` : key
+        if (respectSplitPaths && SPLIT_PATH_KEYS.has(fullPath)) continue
         const nextVal = next[key]
         const curVal = target[key]
         if (_.isPlainObject(curVal) && _.isPlainObject(nextVal)) {
-            syncReactiveObjectInPlace(curVal, nextVal)
+            syncReactiveObjectInPlace(curVal, nextVal, { respectSplitPaths, prefix: fullPath })
         } else if (Array.isArray(curVal) && Array.isArray(nextVal)) {
             if (!_.isEqual(curVal, nextVal)) {
                 curVal.splice(0, curVal.length, ..._.cloneDeep(nextVal))
@@ -255,9 +295,9 @@ function syncReactiveArrayInPlace<T>(target: T[], next: readonly T[]): void {
     }
 }
 
-function getLegacyField(rawLegacy: unknown, path: readonly string[]): unknown {
-    if (!_.isPlainObject(rawLegacy)) return undefined
-    let current: any = rawLegacy
+function getAtPath(source: unknown, path: readonly string[]): unknown {
+    if (!_.isPlainObject(source)) return undefined
+    let current: any = source
     for (const segment of path) {
         if (!_.isPlainObject(current) || !Object.prototype.hasOwnProperty.call(current, segment)) {
             return undefined
@@ -265,6 +305,18 @@ function getLegacyField(rawLegacy: unknown, path: readonly string[]): unknown {
         current = current[segment]
     }
     return current
+}
+
+function setAtPath(target: Record<string, any>, path: readonly string[], value: unknown): void {
+    let cursor: Record<string, any> = target
+    for (let i = 0; i < path.length - 1; i++) {
+        const segment = path[i]
+        if (!_.isPlainObject(cursor[segment])) {
+            cursor[segment] = {}
+        }
+        cursor = cursor[segment]
+    }
+    cursor[path[path.length - 1]] = value
 }
 
 function readDomainValue<T>(
@@ -282,36 +334,8 @@ function readDomainValue<T>(
         rawLegacyOverride !== undefined
             ? rawLegacyOverride
             : adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
-    return normalize(getLegacyField(rawLegacy, legacyPath))
+    return normalize(getAtPath(rawLegacy, legacyPath))
 }
-
-const LEGACY_DOMAIN_SPECS = [
-    {
-        key: STORAGE_KEYS.textSpamMsgByRoom,
-        legacyPath: ['TextSpam', 'msgByRoom'],
-        normalize: (raw: unknown) => normalizeDict<string>(raw)
-    },
-    {
-        key: STORAGE_KEYS.emotionSpamMsgByRoom,
-        legacyPath: ['EmotionSpam', 'msgByRoom'],
-        normalize: (raw: unknown) => normalizeDict<string[]>(raw)
-    },
-    {
-        key: STORAGE_KEYS.quickSendItemsByRoom,
-        legacyPath: ['QuickSend', 'itemsByRoom'],
-        normalize: (raw: unknown) => normalizeDict<QuickSendEntry[]>(raw)
-    },
-    {
-        key: STORAGE_KEYS.sendCoordinatorConfig,
-        legacyPath: ['setting', 'sendCoordinator'],
-        normalize: normalizeSendCoordinator
-    },
-    {
-        key: STORAGE_KEYS.saveSpamerStatusList,
-        legacyPath: ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
-        normalize: normalizeSaveSpamerStatusList
-    }
-] as const
 
 function migrateLegacyDomainsIfNeeded(adapter: StorageAdapter, rawLegacyOverride?: unknown): void {
     const rawLegacy =
@@ -320,9 +344,9 @@ function migrateLegacyDomainsIfNeeded(adapter: StorageAdapter, rawLegacyOverride
             : adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
     if (!_.isPlainObject(rawLegacy)) return
 
-    for (const spec of LEGACY_DOMAIN_SPECS) {
+    for (const spec of SPLIT_DOMAIN_SPECS) {
         if (adapter.get<unknown>(spec.key, undefined) !== undefined) continue
-        const legacyValue = getLegacyField(rawLegacy, spec.legacyPath)
+        const legacyValue = getAtPath(rawLegacy, spec.path)
         if (legacyValue === undefined) continue
         adapter.set(spec.key, spec.normalize(legacyValue))
     }
@@ -333,82 +357,25 @@ export function loadModuleConfigFromStorage(
 ): modulesConfig {
     const rawLegacy = adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
     migrateLegacyDomainsIfNeeded(adapter, rawLegacy)
-    const core = normalizeCoreModules(rawLegacy)
-    const textSpamMsgByRoom = readDomainValue(
-        adapter,
-        STORAGE_KEYS.textSpamMsgByRoom,
-        ['TextSpam', 'msgByRoom'],
-        (raw) => normalizeDict<string>(raw),
-        rawLegacy
-    )
-    const emotionSpamMsgByRoom = readDomainValue(
-        adapter,
-        STORAGE_KEYS.emotionSpamMsgByRoom,
-        ['EmotionSpam', 'msgByRoom'],
-        (raw) => normalizeDict<string[]>(raw),
-        rawLegacy
-    )
-    const quickSendItemsByRoom = readDomainValue(
-        adapter,
-        STORAGE_KEYS.quickSendItemsByRoom,
-        ['QuickSend', 'itemsByRoom'],
-        (raw) => normalizeDict<QuickSendEntry[]>(raw),
-        rawLegacy
-    )
-    const sendCoordinator = readDomainValue(
-        adapter,
-        STORAGE_KEYS.sendCoordinatorConfig,
-        ['setting', 'sendCoordinator'],
-        normalizeSendCoordinator,
-        rawLegacy
-    )
-    const saveSpamerStatusList = readDomainValue(
-        adapter,
-        STORAGE_KEYS.saveSpamerStatusList,
-        ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
-        normalizeSaveSpamerStatusList,
-        rawLegacy
-    )
-
-    return {
-        TextSpam: {
-            ...core.TextSpam,
-            msgByRoom: textSpamMsgByRoom
-        },
-        EmotionSpam: {
-            ...core.EmotionSpam,
-            msgByRoom: emotionSpamMsgByRoom
-        },
-        Favorites: core.Favorites,
-        QuickSend: {
-            itemsByRoom: quickSendItemsByRoom
-        },
-        setting: {
-            saveSpamerStatus: {
-                ...core.setting.saveSpamerStatus,
-                saveSpamerStatusList
-            },
-            sendCoordinator,
-            autoCheckUpdate: core.setting.autoCheckUpdate,
-            danmakuModules: core.setting.danmakuModules,
-            danmakuDetail: core.setting.danmakuDetail
-        }
+    const result = normalizeCoreModules(rawLegacy)
+    for (const spec of SPLIT_DOMAIN_SPECS) {
+        setAtPath(
+            result,
+            spec.path,
+            readDomainValue(adapter, spec.key, spec.path, spec.normalize, rawLegacy)
+        )
     }
+    return result as modulesConfig
 }
 
 export function writeModuleConfigToStorage(
     config: modulesConfig,
     adapter: StorageAdapter = getDefaultStorageAdapter()
 ): void {
-    adapter.set(STORAGE_KEYS.textSpamMsgByRoom, _.cloneDeep(config.TextSpam.msgByRoom))
-    adapter.set(STORAGE_KEYS.emotionSpamMsgByRoom, _.cloneDeep(config.EmotionSpam.msgByRoom))
-    adapter.set(STORAGE_KEYS.quickSendItemsByRoom, _.cloneDeep(config.QuickSend.itemsByRoom))
-    adapter.set(STORAGE_KEYS.sendCoordinatorConfig, _.cloneDeep(config.setting.sendCoordinator))
-    adapter.set(
-        STORAGE_KEYS.saveSpamerStatusList,
-        _.cloneDeep(config.setting.saveSpamerStatus.saveSpamerStatusList)
-    )
-    adapter.set(STORAGE_KEYS.modules, _.cloneDeep(extractCoreModules(config)))
+    for (const spec of SPLIT_DOMAIN_SPECS) {
+        adapter.set(spec.key, _.cloneDeep(getAtPath(config, spec.path)))
+    }
+    adapter.set(STORAGE_KEYS.modules, extractCoreModules(config))
 }
 
 export interface ModuleConfigSyncOptions {
@@ -505,48 +472,11 @@ export function createModuleConfigSync(
             },
             normalizeRemote: normalizeCoreModules,
             applyToLocal: (next) => {
-                syncReactiveObjectInPlace(
-                    moduleConfig.TextSpam,
-                    Object.assign({}, next.TextSpam, { msgByRoom: moduleConfig.TextSpam.msgByRoom })
-                )
-                syncReactiveObjectInPlace(
-                    moduleConfig.EmotionSpam,
-                    Object.assign({}, next.EmotionSpam, {
-                        msgByRoom: moduleConfig.EmotionSpam.msgByRoom
-                    })
-                )
-                syncReactiveObjectInPlace(moduleConfig.Favorites, next.Favorites)
-                moduleConfig.setting.saveSpamerStatus.enable = next.setting.saveSpamerStatus.enable
-                syncReactiveObjectInPlace(
-                    moduleConfig.setting.autoCheckUpdate,
-                    next.setting.autoCheckUpdate
-                )
-                syncReactiveObjectInPlace(
-                    moduleConfig.setting.danmakuModules,
-                    next.setting.danmakuModules
-                )
-                syncReactiveObjectInPlace(
-                    moduleConfig.setting.danmakuDetail,
-                    next.setting.danmakuDetail
-                )
+                syncReactiveObjectInPlace(moduleConfig as Record<string, any>, next, {
+                    respectSplitPaths: true
+                })
             },
-            watchSource: () => [
-                moduleConfig.TextSpam.timeinterval,
-                moduleConfig.TextSpam.timeintervalMax,
-                moduleConfig.TextSpam.randomize,
-                moduleConfig.TextSpam.textinterval,
-                moduleConfig.TextSpam.timelimit,
-                moduleConfig.EmotionSpam.timeinterval,
-                moduleConfig.EmotionSpam.timeintervalMax,
-                moduleConfig.EmotionSpam.randomize,
-                moduleConfig.EmotionSpam.emotionViewSelectedID,
-                moduleConfig.EmotionSpam.timelimit,
-                moduleConfig.Favorites,
-                moduleConfig.setting.saveSpamerStatus.enable,
-                moduleConfig.setting.autoCheckUpdate,
-                moduleConfig.setting.danmakuModules,
-                moduleConfig.setting.danmakuDetail
-            ]
+            watchSource: () => extractCoreModules(moduleConfig)
         })
 
         const textMsgBinding = createPlainObjectDomainBinding<Record<string, string>>({

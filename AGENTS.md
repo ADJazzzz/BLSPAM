@@ -34,7 +34,7 @@ Bilibili-Live-Spamer (BLSPAM)：基于 Vue 3 + Pinia + Naive UI + TypeScript + V
 
 ## 关键约束与避坑
 
-- **持久化字段白名单**：`Storage.mergeConfigs()`（`src/utils/storage/index.ts`）按 `defaultValues.ts` 的键递归过滤配置（空对象 `{}` 视为动态字典，如 `msgByRoom`）。新增或修改持久化字段必须同步更新 `src/types/MonkeyStorage.d.ts` 与 `src/utils/storage/defaultValues.ts`，否则加载时会被裁剪。
+- **持久化字段白名单与分键机制**：`mergeConfigs()`（`src/utils/storage/moduleSync.ts`）以 `defaultValues.ts` 的键为单一来源递归过滤配置（空对象 `{}` 视为动态字典，如 `msgByRoom`）。跨标签存储统一收口于 `src/utils/storage/gmChannel.ts` 与 `crossTab.ts`，`modules` 按声明式 `SPLIT_DOMAIN_SPECS` 拆分为核心键 `modules` 及 5 个独立子键（`modules:textSpam:msgByRoom`、`modules:emotionSpam:msgByRoom`、`modules:quickSend:itemsByRoom`、`modules:setting:sendCoordinator`、`modules:setting:saveSpamerStatusList`），支持幂等旧数据迁移、三向合并、`pagehide` 落盘与 `onScopeDispose` 清理。新增或修改核心持久化字段只需同步更新 `src/types/MonkeyStorage.d.ts` 与 `src/utils/storage/defaultValues.ts` 即可自动持久化与跨标签同步；仅当新增独立分键领域时才需更新 `STORAGE_KEYS` 与 `SPLIT_DOMAIN_SPECS`。
 - **Userscript 配置**：GM API 从虚拟模块 `'$'` 导入；新增外部请求域名需同步加入 `vite.config.ts` 的 `userscript.connect`；`vue`、`pinia`、`naive-ui`、`axios`、`lodash` 已在 `build.externalGlobals` 外置到 jsDelivr CDN。
 - **主题与离散通知**：弹窗/通知统一使用 `useDiscreteAPI()` 单例（`src/utils/ui/discreteApi.ts`），配色复用 `BILI_PALETTE`（`src/utils/ui/theme.ts`），不要重复调用 `createDiscreteApi`。
 - **宿主 DOM 与监听清理**：向 B 站动态节点挂载 Vue VNode（如 `danmakuModules.ts`）时，节点卸载须调用 `render(null, container)`；自定义 `MutationObserver` 与 `GM_addValueChangeListener` 需提供清理路径。
