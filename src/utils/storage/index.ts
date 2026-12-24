@@ -2,6 +2,8 @@ import defaultValues from './defaultValues'
 import {
     createCrossTabChannel,
     getDefaultStorageAdapter,
+    resetStorageAdapter,
+    setStorageAdapter,
     STORAGE_KEYS,
     type CrossTabChannel,
     type StorageAdapter,
@@ -18,6 +20,14 @@ import {
 import { modulesConfig, uiConfig } from '@/types'
 
 class Storage {
+    public static setAdapter(adapter: StorageAdapter): void {
+        setStorageAdapter(adapter)
+    }
+
+    public static resetAdapter(): void {
+        resetStorageAdapter()
+    }
+
     public static setUiConfig(
         uiConfig: uiConfig,
         adapter: StorageAdapter = getDefaultStorageAdapter()
@@ -65,6 +75,8 @@ export {
     createModuleConfigSync,
     getDefaultStorageAdapter,
     loadModuleConfigFromStorage,
+    resetStorageAdapter,
+    setStorageAdapter,
     writeModuleConfigToStorage,
     type CrossTabChannel,
     type ModuleConfigSync,

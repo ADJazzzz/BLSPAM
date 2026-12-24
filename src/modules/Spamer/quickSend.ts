@@ -7,7 +7,6 @@ import { clampTextInterval } from '@/utils/danmaku'
 import { buildAvailableEmotionMap } from '@/utils/emotion'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import { globalSendCoordinator } from './sendCoordinator'
 import type { SendCoordinatorLike } from './spamScheduler'
 import { sendTextDanmaku, splitAndSliceDanmaku } from './textDanmakuHelper'
 
@@ -53,17 +52,20 @@ class QuickSender extends BaseModule {
         this.getMaxDanmakuLength =
             deps.getMaxDanmakuLength ?? (() => useBiliStore().infoByuser?.property.danmu.length)
         this.getEmotionData = deps.getEmotionData ?? (() => useBiliStore().emotionData)
-        this.coordinator = deps.coordinator === undefined ? globalSendCoordinator : deps.coordinator
+        this.coordinator = deps.coordinator ?? null
         this.fallbackChunkDelayMs = deps.fallbackChunkDelayMs ?? DEFAULT_FALLBACK_CHUNK_DELAY_MS
         this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
     }
 
-    private async executeWithCoordinator(task: () => Promise<boolean>): Promise<boolean> {
-        const useCoordinator =
-            this.coordinator !== null &&
-            this.moduleStore.moduleConfig.setting.sendCoordinator.enable
+    private isCoordinatorActive(): boolean {
+        if (!this.coordinator) return false
+        return typeof this.coordinator.isEnabled === 'function'
+            ? this.coordinator.isEnabled()
+            : true
+    }
 
-        if (useCoordinator && this.coordinator) {
+    private async executeWithCoordinator(task: () => Promise<boolean>): Promise<boolean> {
+        if (this.coordinator) {
             let ok = false
             const handle = this.coordinator.enqueue({
                 isActive: () => true,
@@ -106,14 +108,11 @@ class QuickSender extends BaseModule {
         }
 
         const label = panel.tab.trim() || msgs[0]
-        const useCoordinator =
-            this.coordinator !== null &&
-            this.moduleStore.moduleConfig.setting.sendCoordinator.enable
 
         let sentCount = 0
         for (let i = 0; i < msgs.length; i++) {
             const chunk = msgs[i]
-            if (!useCoordinator && i > 0 && this.fallbackChunkDelayMs > 0) {
+            if (i > 0 && this.fallbackChunkDelayMs > 0 && !this.isCoordinatorActive()) {
                 await this.sleep(this.fallbackChunkDelayMs)
             }
             const ok = await this.executeWithCoordinator(() =>

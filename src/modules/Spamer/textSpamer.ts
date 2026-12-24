@@ -9,7 +9,6 @@ import {
     resolveIntervalDelay,
     type SendCoordinatorLike
 } from './spamScheduler'
-import { globalSendCoordinator } from './sendCoordinator'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
 export interface TextSpamerDeps extends BaseModuleDeps {
@@ -36,7 +35,7 @@ class TextSpamer extends BaseModule {
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getMaxDanmakuLength =
             deps.getMaxDanmakuLength ?? (() => useBiliStore().infoByuser?.property.danmu.length)
-        this.coordinator = deps.coordinator === undefined ? globalSendCoordinator : deps.coordinator
+        this.coordinator = deps.coordinator ?? null
     }
 
     public start(): void {

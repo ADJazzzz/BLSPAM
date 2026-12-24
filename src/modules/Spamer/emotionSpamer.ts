@@ -10,7 +10,6 @@ import {
     resolveIntervalDelay,
     type SendCoordinatorLike
 } from './spamScheduler'
-import { globalSendCoordinator } from './sendCoordinator'
 
 export interface EmotionSpamerDeps extends BaseModuleDeps {
     api?: Pick<BiliAPIMethods, 'sendEmotion'>
@@ -35,7 +34,7 @@ class EmotionSpamer extends BaseModule {
         this.notify = deps.notify
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getEmotionData = deps.getEmotionData ?? (() => useBiliStore().emotionData)
-        this.coordinator = deps.coordinator === undefined ? globalSendCoordinator : deps.coordinator
+        this.coordinator = deps.coordinator ?? null
     }
 
     public start(): void {

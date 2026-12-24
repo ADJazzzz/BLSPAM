@@ -60,12 +60,22 @@ const defaultGmAdapter: StorageAdapter = {
     }
 }
 
-export const getDefaultStorageAdapter = (): StorageAdapter => defaultGmAdapter
+let activeStorageAdapter: StorageAdapter = defaultGmAdapter
+
+export const getDefaultStorageAdapter = (): StorageAdapter => activeStorageAdapter
+
+export const setStorageAdapter = (adapter: StorageAdapter): void => {
+    activeStorageAdapter = adapter
+}
+
+export const resetStorageAdapter = (): void => {
+    activeStorageAdapter = defaultGmAdapter
+}
 
 export function createCrossTabChannel<T>(
     key: string,
     defaultValue: T,
-    adapter: StorageAdapter = defaultGmAdapter
+    adapter: StorageAdapter = getDefaultStorageAdapter()
 ): CrossTabChannel<T> {
     return {
         key,

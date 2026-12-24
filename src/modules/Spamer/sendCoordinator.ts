@@ -150,6 +150,10 @@ export class SendCoordinator implements SendCoordinatorLike {
         return Math.round(Math.min(MAX_SEND_INTERVAL_SEC, raw) * 1000)
     }
 
+    public isEnabled(): boolean {
+        return this.getMinIntervalMs() > 0
+    }
+
     private getEffectiveLastSlotAt(now: number): {
         effectiveLastSlotAt: number
         isBlockedByRemote: boolean
@@ -386,5 +390,3 @@ export class SendCoordinator implements SendCoordinatorLike {
         this.wakeWaiter()
     }
 }
-
-export const globalSendCoordinator = new SendCoordinator()

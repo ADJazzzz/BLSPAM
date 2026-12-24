@@ -25,6 +25,7 @@ export interface ScheduledSendHandle {
 }
 
 export interface SendCoordinatorLike {
+    isEnabled?: () => boolean
     enqueue: (options: {
         isActive: () => boolean
         task: () => Promise<void> | void
