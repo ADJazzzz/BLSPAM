@@ -45,6 +45,7 @@
 - 修复快捷发送页仅存失效/无权限条目时「清空本房」按钮被误禁用且缺少提示的问题，并统一移除按钮错误色为 `BILI_PALETTE.error` 及补齐 `:focus-visible` 焦点样式
 - 修复从旧版单体 `modules` 升级时未先将 5 个拆分领域数据落盘迁移，导致首次修改任意核心配置后覆盖擦除全部旧版按房预设、快捷发送、协调间隔与开关保持列表的问题（现于加载与核心键写入前按缺失子键幂等迁移，绝不覆写并发新值）
 - 修复 `addPageLifecycleListener` 注册 `unload` 破坏 bfcache 且在 `beforeunload` 误销毁跨标签模块的问题（现仅监听 `pagehide` 与 `pageshow`）
+- 修复 `moduleConfigSync` 未接入 `pagehide` 同步落盘及 `useModuleStore` / `useQuickSendStore` 未在作用域销毁时退订清理的问题，避免 350ms 内快速刷新丢写与重复创建 Pinia 实例时的监听器/定时器泄漏
 
 ## [1.9.0](https://github.com/ADJazzzz/BLSPAM/compare/1.8.2...1.9.0) 2026-12-21
 

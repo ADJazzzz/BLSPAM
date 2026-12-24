@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { onScopeDispose, reactive } from 'vue'
 import type { QuickSendEntry } from '@/types'
 import { getQuickSendLockId } from '@/utils/ui/quickSend'
 import { useModuleStore } from './useModuleStore'
@@ -117,7 +117,13 @@ export const useQuickSendStore = defineStore('quickSend', () => {
         }
     }
 
-    moduleStore.onFavoritePanelRemoved(removeFavoriteQuickSendEverywhere)
+    const unsubscribeFavoriteRemoved = moduleStore.onFavoritePanelRemoved(
+        removeFavoriteQuickSendEverywhere
+    )
+
+    onScopeDispose(() => {
+        unsubscribeFavoriteRemoved()
+    })
 
     const isQuickSending = (id: string): boolean => Boolean(quickSendingIds[id])
 

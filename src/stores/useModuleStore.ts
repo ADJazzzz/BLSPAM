@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
-import { computed, reactive } from 'vue'
+import { computed, onScopeDispose, reactive } from 'vue'
 import { favoritesTabPanels, modulesConfig, SpamerMode } from '@/types'
-import Storage from '@/utils/storage'
+import Storage, { addPageLifecycleListener } from '@/utils/storage'
 import { getRoomStatusText } from '@/utils/ui/roomInfoFormat'
 
 export type { SpamerMode }
@@ -263,6 +263,17 @@ export const useModuleStore = defineStore('modules', () => {
 
     const moduleConfigSync = Storage.createModuleConfigSync(moduleConfig)
     moduleConfigSync.start()
+    const removePageLifecycle =
+        typeof window !== 'undefined'
+            ? addPageLifecycleListener({
+                  onExit: () => moduleConfigSync.flush()
+              })
+            : null
+
+    onScopeDispose(() => {
+        removePageLifecycle?.()
+        moduleConfigSync.dispose()
+    })
 
     return {
         moduleConfig,
