@@ -2,11 +2,13 @@ import type { MessageApi } from 'naive-ui'
 import { biliApi } from '@/modules/biliApi'
 import { sendWithFeedback, type NotifyResolver } from '@/modules/sendWithFeedback'
 import { useBiliStore } from '@/stores/useBiliStore'
+import { useModuleStore } from '@/stores/useModuleStore'
 import type { BiliAPIMethods, BiliAPIResponse } from '@/types'
 import { clampTextInterval } from '@/utils/danmaku'
 import { buildAvailableEmotionMap } from '@/utils/emotion'
+import Logger from '@/utils/logger'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
-import BaseModule, { type BaseModuleDeps } from '../BaseModule'
+import type { BaseModuleDeps, ModuleStore } from '../BaseModule'
 import type { SendCoordinatorLike } from './spamScheduler'
 import { sendTextDanmaku, splitAndSliceDanmaku } from './textDanmakuHelper'
 
@@ -32,7 +34,10 @@ export interface QuickSenderDeps extends BaseModuleDeps {
     sleep?: (ms: number) => Promise<void>
 }
 
-class QuickSender extends BaseModule {
+class QuickSender {
+    public moduleName: string
+    private logger: Logger
+    private moduleStore: ModuleStore
     private api: QuickSendApi
     private notify?: NotifyResolver
     private getMessageClient: () => QuickSendMessageClient
@@ -44,7 +49,9 @@ class QuickSender extends BaseModule {
     private sleep: (ms: number) => Promise<void>
 
     constructor(moduleName: string, deps: QuickSenderDeps = {}) {
-        super(moduleName, deps)
+        this.moduleName = moduleName
+        this.logger = deps.logger ?? new Logger(this.moduleName)
+        this.moduleStore = deps.store ?? useModuleStore()
         this.api = deps.api ?? biliApi
         this.notify = deps.notify
         this.getMessageClient = deps.messageClient ?? (() => useDiscreteAPI(['message']).message)
@@ -175,8 +182,6 @@ class QuickSender extends BaseModule {
         }
         return false
     }
-
-    public async run(): Promise<void> {}
 }
 
 export default QuickSender

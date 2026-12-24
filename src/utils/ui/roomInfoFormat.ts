@@ -48,21 +48,6 @@ export const isRoomInfoRunning = (
     return item.statusText.length > 0 && item.statusText !== IDLE_ROOM_STATUS_TEXT
 }
 
-export const updateRoomInfoItem = (
-    list: roomInfoItem[],
-    nextItem: roomInfoItem
-): roomInfoItem[] => {
-    const index = list.findIndex((item) => item.roomid === nextItem.roomid)
-
-    if (index === -1) {
-        return [...list, nextItem]
-    }
-
-    const nextList = [...list]
-    nextList[index] = nextItem
-    return nextList
-}
-
 export const upsertRoomPresenceRecord = (
     list: RoomPresenceRecord[],
     nextRecord: RoomPresenceRecord

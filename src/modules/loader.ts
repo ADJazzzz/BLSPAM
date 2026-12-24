@@ -2,15 +2,19 @@ import * as defaultModules from '@/modules/default'
 import Default_RoomPresence from '@/modules/default/roomPresence'
 import { SendCoordinator } from '@/modules/Spamer/sendCoordinator'
 import * as functionModules from '@/modules'
-import BaseModule from '@/modules/BaseModule'
 import { useModuleStore } from '@/stores/useModuleStore'
 import { useQuickSendStore } from '@/stores/useQuickSendStore'
 import { useUIStore } from '@/stores/useUIStore'
 import Logger from '@/utils/logger'
 import { configureDiscreteAPITheme } from '@/utils/ui/discreteApi'
 
-const moduleInstances = new Map<string, BaseModule>()
+interface RunnableModule {
+    run: () => void | Promise<void>
+}
+
+const moduleInstances = new Map<string, RunnableModule>()
 let sendCoordinator: SendCoordinator | null = null
+let quickSenderInstance: functionModules.Spamer_QuickSender | null = null
 
 function getOrCreateSendCoordinator(): SendCoordinator {
     if (!sendCoordinator) {
@@ -19,7 +23,16 @@ function getOrCreateSendCoordinator(): SendCoordinator {
     return sendCoordinator
 }
 
-function getOrCreateModule<T extends BaseModule>(
+function getOrCreateQuickSender(coordinator: SendCoordinator): functionModules.Spamer_QuickSender {
+    if (!quickSenderInstance) {
+        quickSenderInstance = new functionModules.Spamer_QuickSender('Spamer_QuickSender', {
+            coordinator
+        })
+    }
+    return quickSenderInstance
+}
+
+function getOrCreateModule<T extends RunnableModule>(
     name: string,
     factory: (moduleName: string) => T
 ): T {
@@ -44,16 +57,13 @@ function getSpamerModules() {
         'Spamer_EmotionSpamer',
         (name) => new functionModules.Spamer_EmotionSpamer(name, { coordinator })
     )
-    const quickSender = getOrCreateModule(
-        'Spamer_QuickSender',
-        (name) => new functionModules.Spamer_QuickSender(name, { coordinator })
-    )
-    return { textSpamer, favoritesSpamer, emotionSpamer, quickSender }
+    return { textSpamer, favoritesSpamer, emotionSpamer }
 }
 
 function registerControllers(): void {
     const moduleStore = useModuleStore()
-    const { textSpamer, favoritesSpamer, emotionSpamer, quickSender } = getSpamerModules()
+    const { textSpamer, favoritesSpamer, emotionSpamer } = getSpamerModules()
+    const quickSender = getOrCreateQuickSender(getOrCreateSendCoordinator())
 
     moduleStore.registerSpamer('TextSpam', {
         start: () => textSpamer.start(),
@@ -96,7 +106,7 @@ function registerControllers(): void {
 function loadDefaultModules(): Promise<void[]> {
     const promiseArray: Promise<void>[] = []
     for (const [name, ModuleClass] of Object.entries(defaultModules)) {
-        const instance = getOrCreateModule<BaseModule>(
+        const instance = getOrCreateModule<RunnableModule>(
             name,
             (moduleName) => new ModuleClass(moduleName)
         )
