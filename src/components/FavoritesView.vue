@@ -18,10 +18,10 @@ import {
     NTimelineItem
 } from 'naive-ui'
 import _ from 'lodash'
-import { useModuleStore } from '@/stores/useModuleStore'
+import { setRoomTextMsg, useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { clampTextInterval, getDanmakuLength, setRoomTextMsg } from '@/utils/danmaku'
+import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
 import { validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
@@ -40,27 +40,7 @@ const handleTabsAdd = () => {
     if (moduleStore.runningState.Favorites) {
         message.error('停车后才能添加')
     } else {
-        const newKey =
-            Math.max(
-                ...moduleStore.moduleConfig.Favorites.favoritesTabPanels.map((panels) => panels.key)
-            ) + 1
-        const newName =
-            Math.max(
-                ...moduleStore.moduleConfig.Favorites.favoritesTabPanels.map(
-                    (panels) => panels.name
-                )
-            ) + 1
-        moduleStore.moduleConfig.Favorites.favoritesTabPanels.push({
-            key: newKey,
-            name: newName,
-            tab: '',
-            msg: '',
-            enabled: false,
-            timeinterval: 5,
-            timeintervalMax: 5,
-            randomize: false
-        })
-        moduleStore.moduleConfig.Favorites.favoritesTabsValue = newName
+        moduleStore.addFavoritePanel()
     }
 }
 const handleTabsClose = (name: number) => {
@@ -79,18 +59,7 @@ const handleTabsClose = (name: number) => {
                 round: true
             },
             onPositiveClick: () => {
-                const panel = _.find(moduleStore.moduleConfig.Favorites.favoritesTabPanels, {
-                    name
-                })
-                if (panel) {
-                    _.remove(
-                        moduleStore.moduleConfig.Favorites.enabledOrder,
-                        (k) => k === panel.key
-                    )
-                    moduleStore.removeFavoriteQuickSendEverywhere(panel.key)
-                }
-                _.remove(moduleStore.moduleConfig.Favorites.favoritesTabPanels, { name })
-                moduleStore.moduleConfig.Favorites.favoritesTabsValue = name - 1
+                moduleStore.removeFavoritePanel(name)
             }
         })
     }
@@ -156,12 +125,7 @@ const handleStopSpamer = () => {
     moduleStore.stopSpamer('Favorites')
 }
 const handleEnableToggle = (value: boolean, key: number) => {
-    const order = moduleStore.moduleConfig.Favorites.enabledOrder
-    if (value) {
-        if (!order.includes(key)) order.push(key)
-    } else {
-        _.remove(order, (k) => k === key)
-    }
+    moduleStore.setFavoritePanelEnabled(key, value)
 }
 
 const enabledPanelsInOrder = computed(() => {
@@ -178,10 +142,7 @@ const getTimelineColor = (key: number) => {
 }
 
 const handleClearAllSequence = () => {
-    moduleStore.moduleConfig.Favorites.favoritesTabPanels.forEach((p) => {
-        p.enabled = false
-    })
-    moduleStore.moduleConfig.Favorites.enabledOrder = []
+    moduleStore.clearFavoriteSequence()
 }
 
 const handleSendToText = () => {

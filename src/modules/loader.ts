@@ -4,6 +4,7 @@ import { globalSendCoordinator } from '@/modules/Spamer/sendCoordinator'
 import * as functionModules from '@/modules'
 import BaseModule from '@/modules/BaseModule'
 import { useModuleStore } from '@/stores/useModuleStore'
+import { useQuickSendStore } from '@/stores/useQuickSendStore'
 import Logger from '@/utils/logger'
 
 const moduleInstances = new Map<string, BaseModule>()
@@ -59,7 +60,8 @@ function registerControllers(): void {
     })
 
     const quickSender = getOrCreateModule('Spamer_QuickSender', functionModules.Spamer_QuickSender)
-    moduleStore.registerQuickSend({
+    const quickSendStore = useQuickSendStore()
+    quickSendStore.registerQuickSend({
         sendFavorite: (panelKey) => quickSender.sendFavorite(panelKey),
         sendEmotion: (emoticonUnique, displayLabel) =>
             quickSender.sendEmotion(emoticonUnique, displayLabel)

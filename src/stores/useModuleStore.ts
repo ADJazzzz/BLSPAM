@@ -1,12 +1,32 @@
 import { defineStore } from 'pinia'
 import { computed, reactive } from 'vue'
-import { modulesConfig, QuickSendEntry, SpamerMode } from '@/types'
+import { favoritesTabPanels, modulesConfig, SpamerMode } from '@/types'
 import Storage from '@/utils/storage'
-import { getQuickSendLockId } from '@/utils/ui/quickSend'
 import { getRoomStatusText } from '@/utils/ui/roomInfoFormat'
 
 export type { SpamerMode }
 export type UpdateCheckType = 'auto' | 'manual'
+
+export interface TextMsgConfig {
+    msgByRoom: Record<string, string>
+}
+
+export const getRoomTextMsg = (
+    config: TextMsgConfig,
+    roomId: number | string | null | undefined
+): string => {
+    if (roomId === null || roomId === undefined) return ''
+    return config.msgByRoom[String(roomId)] ?? ''
+}
+
+export const setRoomTextMsg = (
+    config: TextMsgConfig,
+    roomId: number | string | null | undefined,
+    msg: string
+): void => {
+    if (roomId === null || roomId === undefined) return
+    config.msgByRoom[String(roomId)] = msg
+}
 
 export interface SpamerModeMeta {
     key: SpamerMode
@@ -31,11 +51,7 @@ export interface RoomControlHandler {
 }
 
 export type CheckUpdateHandler = (updateType: UpdateCheckType) => Promise<void>
-
-export interface QuickSendHandler {
-    sendFavorite: (panelKey: number) => Promise<boolean>
-    sendEmotion: (emoticonUnique: string, displayLabel?: string) => Promise<boolean>
-}
+export type FavoritePanelRemovedListener = (panelKey: number) => void
 
 export const useModuleStore = defineStore('modules', () => {
     const moduleConfig: modulesConfig = reactive(Storage.getModuleConfig())
@@ -60,113 +76,85 @@ export const useModuleStore = defineStore('modules', () => {
     const spamerHandlers = new Map<SpamerMode, SpamerHandler>()
     let checkUpdateHandler: CheckUpdateHandler | null = null
     let roomControlHandler: RoomControlHandler | null = null
-    let quickSendHandler: QuickSendHandler | null = null
-    const quickSendingIds = reactive<Record<string, boolean>>({})
+    const favoritePanelRemovedListeners = new Set<FavoritePanelRemovedListener>()
 
-    const getRoomQuickSendEntries = (roomId: number | null | undefined): QuickSendEntry[] => {
-        if (!roomId) return []
-        const list = moduleConfig.QuickSend.itemsByRoom[String(roomId)]
-        return Array.isArray(list) ? list : []
+    const onFavoritePanelRemoved = (listener: FavoritePanelRemovedListener): (() => void) => {
+        favoritePanelRemovedListeners.add(listener)
+        return () => {
+            favoritePanelRemovedListeners.delete(listener)
+        }
     }
 
-    const isFavoriteQuickSend = (roomId: number | null | undefined, panelKey: number): boolean =>
-        getRoomQuickSendEntries(roomId).some(
-            (entry) => entry.kind === 'favorite' && entry.panelKey === panelKey
-        )
+    const addFavoritePanel = (): favoritesTabPanels => {
+        const panels = moduleConfig.Favorites.favoritesTabPanels
+        const newKey = panels.length > 0 ? Math.max(...panels.map((p) => p.key)) + 1 : 1
+        const newName = panels.length > 0 ? Math.max(...panels.map((p) => p.name)) + 1 : 1
+        const panel: favoritesTabPanels = {
+            key: newKey,
+            name: newName,
+            tab: '',
+            msg: '',
+            enabled: false,
+            timeinterval: 5,
+            timeintervalMax: 5,
+            randomize: false
+        }
+        panels.push(panel)
+        moduleConfig.Favorites.favoritesTabsValue = newName
+        return panel
+    }
 
-    const isEmotionQuickSend = (
-        roomId: number | null | undefined,
-        emoticonUnique: string
-    ): boolean =>
-        getRoomQuickSendEntries(roomId).some(
-            (entry) => entry.kind === 'emotion' && entry.emoticonUnique === emoticonUnique
-        )
+    const removeFavoritePanel = (name: number): favoritesTabPanels | null => {
+        const panels = moduleConfig.Favorites.favoritesTabPanels
+        if (panels.length <= 1) return null
+        const index = panels.findIndex((p) => p.name === name)
+        if (index === -1) return null
 
-    const setRoomQuickSendEntry = (
-        roomId: number | null | undefined,
-        target: QuickSendEntry,
-        enabled: boolean
-    ) => {
-        if (!roomId) return
-        const roomKey = String(roomId)
-        const current = getRoomQuickSendEntries(roomId)
-        const targetId = getQuickSendLockId(target)
+        const [removed] = panels.splice(index, 1)
 
+        const order = moduleConfig.Favorites.enabledOrder
+        for (let i = order.length - 1; i >= 0; i--) {
+            if (order[i] === removed.key) {
+                order.splice(i, 1)
+            }
+        }
+
+        const currentActive = moduleConfig.Favorites.favoritesTabsValue
+        if (currentActive === name || !panels.some((panel) => panel.name === currentActive)) {
+            const fallbackIndex = Math.min(index, panels.length - 1)
+            moduleConfig.Favorites.favoritesTabsValue = panels[fallbackIndex].name
+        }
+
+        for (const listener of favoritePanelRemovedListeners) {
+            listener(removed.key)
+        }
+
+        return removed
+    }
+
+    const setFavoritePanelEnabled = (key: number, enabled: boolean) => {
+        const panel = moduleConfig.Favorites.favoritesTabPanels.find((p) => p.key === key)
+        if (panel) {
+            panel.enabled = enabled
+        }
+        const order = moduleConfig.Favorites.enabledOrder
         if (enabled) {
-            if (current.some((entry) => getQuickSendLockId(entry) === targetId)) return
-            moduleConfig.QuickSend.itemsByRoom[roomKey] = [...current, target]
-            return
-        }
-
-        const next = current.filter((entry) => getQuickSendLockId(entry) !== targetId)
-        if (next.length === current.length) return
-        if (next.length === 0) {
-            delete moduleConfig.QuickSend.itemsByRoom[roomKey]
+            if (!order.includes(key)) order.push(key)
         } else {
-            moduleConfig.QuickSend.itemsByRoom[roomKey] = next
-        }
-    }
-
-    const setFavoriteQuickSend = (
-        roomId: number | null | undefined,
-        panelKey: number,
-        enabled: boolean
-    ) => {
-        setRoomQuickSendEntry(roomId, { kind: 'favorite', panelKey }, enabled)
-    }
-
-    const setEmotionQuickSend = (
-        roomId: number | null | undefined,
-        emoticonUnique: string,
-        enabled: boolean
-    ) => {
-        setRoomQuickSendEntry(roomId, { kind: 'emotion', emoticonUnique }, enabled)
-    }
-
-    const clearRoomQuickSend = (roomId: number | null | undefined) => {
-        if (!roomId) return
-        const roomKey = String(roomId)
-        if (roomKey in moduleConfig.QuickSend.itemsByRoom) {
-            delete moduleConfig.QuickSend.itemsByRoom[roomKey]
-        }
-    }
-
-    const swapRoomQuickSendEntries = (
-        roomId: number | null | undefined,
-        firstId: string,
-        secondId: string
-    ) => {
-        if (!roomId || firstId === secondId) return
-        const roomKey = String(roomId)
-        const current = getRoomQuickSendEntries(roomId)
-        const firstIdx = current.findIndex((entry) => getQuickSendLockId(entry) === firstId)
-        const secondIdx = current.findIndex((entry) => getQuickSendLockId(entry) === secondId)
-        if (firstIdx === -1 || secondIdx === -1) return
-        const next = [...current]
-        const temp = next[firstIdx]
-        next[firstIdx] = next[secondIdx]
-        next[secondIdx] = temp
-        moduleConfig.QuickSend.itemsByRoom[roomKey] = next
-    }
-
-    const removeFavoriteQuickSendEverywhere = (panelKey: number) => {
-        const map = moduleConfig.QuickSend.itemsByRoom
-        for (const roomKey of Object.keys(map)) {
-            const current = map[roomKey]
-            if (!Array.isArray(current)) continue
-            const next = current.filter(
-                (entry) => !(entry.kind === 'favorite' && entry.panelKey === panelKey)
-            )
-            if (next.length === current.length) continue
-            if (next.length === 0) {
-                delete map[roomKey]
-            } else {
-                map[roomKey] = next
+            for (let i = order.length - 1; i >= 0; i--) {
+                if (order[i] === key) {
+                    order.splice(i, 1)
+                }
             }
         }
     }
 
-    const isQuickSending = (id: string): boolean => Boolean(quickSendingIds[id])
+    const clearFavoriteSequence = () => {
+        for (const panel of moduleConfig.Favorites.favoritesTabPanels) {
+            panel.enabled = false
+        }
+        moduleConfig.Favorites.enabledOrder.splice(0, moduleConfig.Favorites.enabledOrder.length)
+    }
 
     const registerSpamer = (mode: SpamerMode, handler: SpamerHandler) => {
         spamerHandlers.set(mode, handler)
@@ -222,35 +210,6 @@ export const useModuleStore = defineStore('modules', () => {
     const checkUpdate = async (updateType: UpdateCheckType): Promise<void> => {
         if (!checkUpdateHandler) return
         await checkUpdateHandler(updateType)
-    }
-
-    const registerQuickSend = (handler: QuickSendHandler) => {
-        quickSendHandler = handler
-    }
-
-    const sendQuickFavorite = async (panelKey: number): Promise<boolean> => {
-        const lockId = getQuickSendLockId({ kind: 'favorite', panelKey })
-        if (!quickSendHandler || quickSendingIds[lockId]) return false
-        quickSendingIds[lockId] = true
-        try {
-            return await quickSendHandler.sendFavorite(panelKey)
-        } finally {
-            delete quickSendingIds[lockId]
-        }
-    }
-
-    const sendQuickEmotion = async (
-        emoticonUnique: string,
-        displayLabel?: string
-    ): Promise<boolean> => {
-        const lockId = getQuickSendLockId({ kind: 'emotion', emoticonUnique })
-        if (!quickSendHandler || quickSendingIds[lockId]) return false
-        quickSendingIds[lockId] = true
-        try {
-            return await quickSendHandler.sendEmotion(emoticonUnique, displayLabel)
-        } finally {
-            delete quickSendingIds[lockId]
-        }
     }
 
     const updateSaveSpamerStatusList = (
@@ -325,17 +284,10 @@ export const useModuleStore = defineStore('modules', () => {
         stopAllRoomsSpamer,
         registerCheckUpdate,
         checkUpdate,
-        getRoomQuickSendEntries,
-        isFavoriteQuickSend,
-        isEmotionQuickSend,
-        setFavoriteQuickSend,
-        setEmotionQuickSend,
-        clearRoomQuickSend,
-        swapRoomQuickSendEntries,
-        removeFavoriteQuickSendEverywhere,
-        isQuickSending,
-        registerQuickSend,
-        sendQuickFavorite,
-        sendQuickEmotion
+        onFavoritePanelRemoved,
+        addFavoritePanel,
+        removeFavoritePanel,
+        setFavoritePanelEnabled,
+        clearFavoriteSequence
     }
 })

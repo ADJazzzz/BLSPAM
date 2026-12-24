@@ -21,6 +21,7 @@
 - 快捷发送栏内容横向溢出时显示左右滚动按钮与边缘渐变提示，支持鼠标点击平滑滚动及优化滚轮横向滚动
 - 拆分单体 `modules` 持久化存储并统一收口跨标签 GM 存储通道至 `src/utils/storage/`（将按房预设、快捷发送条目、全局发送协调器配置与开关保持列表分键存储，支持旧版配置懒迁移）
 - 收口 `saveSpamerStatusList` 生命周期同步权至 `SaveSpamerStatus` 与 `useModuleStore`（统一监听实际 `runningState` 启停转换与保持开关切换，移除各视图、Spamer 定时回调及 `RoomPresence` 中分散的手动维护调用）
+- 拆分快捷发送状态与发送锁至独立 `useQuickSendStore`（解耦 `useModuleStore` 对 `utils/ui/quickSend` 及 `utils/emotion` 的传递依赖），收敛收藏夹面板增删与跨功能级联清理至 `useModuleStore` action，并将 `getRoomTextMsg` / `setRoomTextMsg` 从 `utils/danmaku` 迁回 `useModuleStore`
 
 ### 修复
 
@@ -33,6 +34,7 @@
 - 修复首次获取直播间信息失败后重试成功时，房间号仍停留在 0 导致无法识别房间、悬浮气泡空白及功能异常的问题
 - 修复多标签页并发编辑不同房间配置或开关保持状态时因全量覆盖 `modules` 导致数据静默丢失，以及修改全局最小发送间隔协调设置后其他标签页未即时生效或被回滚覆盖的问题（现支持字段级/按房三向合并与防回环跨标签同步）
 - 修复关闭「保持独轮车开关状态」期间启动并经活跃直播间面板停止后，再开启保持开关会导致已停房间复活，以及输入纯换行等被模块拒绝启动的内容仍误写入幽灵保持记录的问题
+- 修复收藏夹标签页编号不连续时删除当前激活标签页会错误跳转至不存在的 `name - 1` 标签页的问题（现按剩余面板位置回退至有效标签页）
 
 ## [1.9.0](https://github.com/ADJazzzz/BLSPAM/compare/1.8.2...1.9.0) 2026-12-21
 

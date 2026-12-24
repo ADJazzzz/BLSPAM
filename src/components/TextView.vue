@@ -16,14 +16,9 @@ import {
     NText
 } from 'naive-ui'
 import { useUIStore } from '@/stores/useUIStore'
-import { useModuleStore } from '@/stores/useModuleStore'
+import { getRoomTextMsg, setRoomTextMsg, useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import {
-    clampTextInterval,
-    getDanmakuLength,
-    getRoomTextMsg,
-    setRoomTextMsg
-} from '@/utils/danmaku'
+import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
 import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 

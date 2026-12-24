@@ -1,6 +1,7 @@
+import { getRoomTextMsg } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
-import { clampTextInterval, getRoomTextMsg } from '@/utils/danmaku'
+import { clampTextInterval } from '@/utils/danmaku'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import {
     SpamScheduler,

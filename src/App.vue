@@ -17,6 +17,7 @@ import {
 } from './adapters/biliDom'
 import { useBiliStore } from './stores/useBiliStore'
 import { useModuleStore } from './stores/useModuleStore'
+import { useQuickSendStore } from './stores/useQuickSendStore'
 import { useUIStore } from './stores/useUIStore'
 import ControlPanelButton from './components/ControlPanelButton.vue'
 import PanelMenu from './components/PanelMenu.vue'
@@ -31,6 +32,7 @@ const logger = new Logger('App')
 const uiStore = useUIStore()
 const biliStore = useBiliStore()
 const moduleStore = useModuleStore()
+const quickSendStore = useQuickSendStore()
 uiStore.uiConfig.isShowPanel = false
 uiStore.startThemeSync()
 
@@ -42,7 +44,7 @@ const isLeftPartSlot = computed(
 )
 const quickSendItems = computed(() =>
     resolveQuickSendItems(
-        moduleStore.getRoomQuickSendEntries(biliStore.currentRoomId),
+        quickSendStore.getRoomQuickSendEntries(biliStore.currentRoomId),
         moduleStore.moduleConfig.Favorites.favoritesTabPanels,
         biliStore.emotionData
     )

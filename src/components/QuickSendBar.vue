@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { NButton, NPopover } from 'naive-ui'
-import { useModuleStore } from '@/stores/useModuleStore'
+import { useQuickSendStore } from '@/stores/useQuickSendStore'
 import { useUIStore } from '@/stores/useUIStore'
 import type { ResolvedQuickSendItem } from '@/utils/ui/quickSend'
 import { BILI_PALETTE } from '@/utils/ui/theme'
@@ -20,7 +20,7 @@ const emit = defineEmits<{
     (e: 'update:collapsed', value: boolean): void
 }>()
 
-const moduleStore = useModuleStore()
+const quickSendStore = useQuickSendStore()
 const uiStore = useUIStore()
 
 const isCollapsed = ref(false)
@@ -159,9 +159,9 @@ onUnmounted(() => {
 
 const handleQuickSend = (item: ResolvedQuickSendItem) => {
     if (item.kind === 'favorite') {
-        void moduleStore.sendQuickFavorite(item.panelKey)
+        void quickSendStore.sendQuickFavorite(item.panelKey)
     } else {
-        void moduleStore.sendQuickEmotion(item.emoticonUnique, item.label)
+        void quickSendStore.sendQuickEmotion(item.emoticonUnique, item.label)
     }
 }
 
@@ -297,7 +297,7 @@ const handleWheelScroll = (event: WheelEvent) => {
                                             ? `快捷发送表情 ${item.label}`
                                             : item.label
                                     "
-                                    :loading="moduleStore.isQuickSending(item.id)"
+                                    :loading="quickSendStore.isQuickSending(item.id)"
                                     @click="handleQuickSend(item)"
                                 >
                                     <img

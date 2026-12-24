@@ -4,6 +4,7 @@ import { NButton, NFlex, NPageHeader, NPopover, NTabPane, NTabs, NTag } from 'na
 import EmotionPicker from '@/components/EmotionPicker.vue'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { useModuleStore } from '@/stores/useModuleStore'
+import { useQuickSendStore } from '@/stores/useQuickSendStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { getSendableEmotionPackages } from '@/utils/emotion'
 import { resolveQuickSendItems, type ResolvedQuickSendItem } from '@/utils/ui/quickSend'
@@ -11,6 +12,7 @@ import { BILI_PALETTE } from '@/utils/ui/theme'
 
 const biliStore = useBiliStore()
 const moduleStore = useModuleStore()
+const quickSendStore = useQuickSendStore()
 const uiStore = useUIStore()
 
 const currentRoomId = computed<number | null>(() => biliStore.currentRoomId)
@@ -32,7 +34,7 @@ const themeVars = computed<Record<string, string>>(() => {
 
 const resolvedItems = computed<ResolvedQuickSendItem[]>(() =>
     resolveQuickSendItems(
-        moduleStore.getRoomQuickSendEntries(currentRoomId.value),
+        quickSendStore.getRoomQuickSendEntries(currentRoomId.value),
         moduleStore.moduleConfig.Favorites.favoritesTabPanels,
         biliStore.emotionData
     )
@@ -52,19 +54,19 @@ const selectedQuickEmotionUniques = computed<string[]>(() =>
 )
 
 const isFavoriteAdded = (panelKey: number): boolean =>
-    moduleStore.isFavoriteQuickSend(currentRoomId.value, panelKey)
+    quickSendStore.isFavoriteQuickSend(currentRoomId.value, panelKey)
 
 const isEmotionAdded = (emoticonUnique: string): boolean =>
-    moduleStore.isEmotionQuickSend(currentRoomId.value, emoticonUnique)
+    quickSendStore.isEmotionQuickSend(currentRoomId.value, emoticonUnique)
 
 const toggleFavorite = (panelKey: number) => {
     if (currentRoomId.value === null) return
-    moduleStore.setFavoriteQuickSend(currentRoomId.value, panelKey, !isFavoriteAdded(panelKey))
+    quickSendStore.setFavoriteQuickSend(currentRoomId.value, panelKey, !isFavoriteAdded(panelKey))
 }
 
 const toggleEmotion = (emoticonUnique: string) => {
     if (currentRoomId.value === null) return
-    moduleStore.setEmotionQuickSend(
+    quickSendStore.setEmotionQuickSend(
         currentRoomId.value,
         emoticonUnique,
         !isEmotionAdded(emoticonUnique)
@@ -74,9 +76,9 @@ const toggleEmotion = (emoticonUnique: string) => {
 const removeItem = (item: ResolvedQuickSendItem) => {
     if (currentRoomId.value === null) return
     if (item.kind === 'favorite') {
-        moduleStore.setFavoriteQuickSend(currentRoomId.value, item.panelKey, false)
+        quickSendStore.setFavoriteQuickSend(currentRoomId.value, item.panelKey, false)
     } else {
-        moduleStore.setEmotionQuickSend(currentRoomId.value, item.emoticonUnique, false)
+        quickSendStore.setEmotionQuickSend(currentRoomId.value, item.emoticonUnique, false)
     }
 }
 
@@ -84,7 +86,7 @@ const moveItem = (index: number, direction: 'prev' | 'next') => {
     if (currentRoomId.value === null) return
     const targetIndex = direction === 'prev' ? index - 1 : index + 1
     if (targetIndex < 0 || targetIndex >= resolvedItems.value.length) return
-    moduleStore.swapRoomQuickSendEntries(
+    quickSendStore.swapRoomQuickSendEntries(
         currentRoomId.value,
         resolvedItems.value[index].id,
         resolvedItems.value[targetIndex].id
@@ -92,7 +94,7 @@ const moveItem = (index: number, direction: 'prev' | 'next') => {
 }
 
 const handleClearRoom = () => {
-    moduleStore.clearRoomQuickSend(currentRoomId.value)
+    quickSendStore.clearRoomQuickSend(currentRoomId.value)
 }
 
 const goToFavorites = (tabName?: number) => {
