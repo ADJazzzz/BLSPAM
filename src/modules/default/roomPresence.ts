@@ -7,7 +7,6 @@ import Storage, {
     STORAGE_KEYS,
     addPageLifecycleListener,
     createTabId,
-    subscribeRemoteGmKey,
     type PageLifecycleHandlers
 } from '@/utils/storage'
 import {
@@ -212,11 +211,9 @@ class RoomPresence extends BaseModule {
         this.now = deps.now ?? (() => Date.now())
         this.tabId = deps.tabId ?? createTabId('tab')
         this.subscribeRemoteChange =
-            deps.onRemoteChange ??
-            ((handler) => subscribeRemoteGmKey(ROOM_PRESENCE_STORAGE_KEY, handler))
+            deps.onRemoteChange ?? ((handler) => presenceChannel.subscribeRemote(handler))
         this.subscribeRemoteCommand =
-            deps.onRemoteCommand ??
-            ((handler) => subscribeRemoteGmKey(ROOM_CONTROL_STORAGE_KEY, handler))
+            deps.onRemoteCommand ?? ((handler) => commandChannel.subscribeRemote(handler))
         this.bindPageLifecycle =
             deps.addPageLifecycleListener ??
             (deps.addPageExitListener

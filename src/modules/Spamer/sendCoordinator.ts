@@ -4,7 +4,6 @@ import Storage, {
     STORAGE_KEYS,
     addPageLifecycleListener,
     createTabId,
-    subscribeRemoteGmKey,
     type PageLifecycleHandlers
 } from '@/utils/storage'
 import { normalizeMinSendIntervalSec } from '@/utils/ui/intervalValidation'
@@ -108,8 +107,7 @@ export class SendCoordinator implements SendCoordinatorLike {
             set: (lease) => leaseChannel.set(lease)
         }
         this.subscribeRemoteLease =
-            deps.onRemoteLeaseChange ??
-            ((handler) => subscribeRemoteGmKey(SEND_COORDINATOR_STORAGE_KEY, handler))
+            deps.onRemoteLeaseChange ?? ((handler) => leaseChannel.subscribeRemote(handler))
         this.bindPageLifecycle =
             deps.addPageLifecycleListener ??
             (deps.addPageExitListener

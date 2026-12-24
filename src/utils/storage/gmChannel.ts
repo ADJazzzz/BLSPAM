@@ -75,12 +75,13 @@ export const resetStorageAdapter = (): void => {
 export function createCrossTabChannel<T>(
     key: string,
     defaultValue: T,
-    adapter: StorageAdapter = getDefaultStorageAdapter()
+    adapter?: StorageAdapter
 ): CrossTabChannel<T> {
+    const resolveAdapter = (): StorageAdapter => adapter ?? getDefaultStorageAdapter()
     return {
         key,
-        get: () => adapter.get(key, defaultValue),
-        set: (value: T) => adapter.set(key, value),
-        subscribeRemote: (handler) => adapter.subscribeRemote?.(key, handler)
+        get: () => resolveAdapter().get(key, defaultValue),
+        set: (value: T) => resolveAdapter().set(key, value),
+        subscribeRemote: (handler) => resolveAdapter().subscribeRemote?.(key, handler)
     }
 }
