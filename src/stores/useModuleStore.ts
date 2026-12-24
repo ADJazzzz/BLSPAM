@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, watch } from 'vue'
-import _ from 'lodash'
+import { computed, reactive } from 'vue'
 import { modulesConfig, QuickSendEntry, SpamerMode } from '@/types'
 import Storage from '@/utils/storage'
 import { getQuickSendLockId } from '@/utils/ui/quickSend'
@@ -299,13 +298,8 @@ export const useModuleStore = defineStore('modules', () => {
         }
     }
 
-    watch(
-        moduleConfig,
-        _.debounce(
-            (newModuleConfig: modulesConfig) => Storage.setModuleConfig(newModuleConfig),
-            350
-        )
-    )
+    const moduleConfigSync = Storage.createModuleConfigSync(moduleConfig)
+    moduleConfigSync.start()
 
     return {
         moduleConfig,

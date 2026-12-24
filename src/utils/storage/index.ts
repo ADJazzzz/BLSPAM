@@ -1,52 +1,76 @@
-import _ from 'lodash'
-import { GM_getValue, GM_setValue } from '$'
 import defaultValues from './defaultValues'
+import {
+    createCrossTabChannel,
+    getDefaultStorageAdapter,
+    STORAGE_KEYS,
+    type CrossTabChannel,
+    type StorageAdapter,
+    type StorageKey
+} from './gmChannel'
+import {
+    createModuleConfigSync,
+    loadModuleConfigFromStorage,
+    mergeConfigs,
+    writeModuleConfigToStorage,
+    type ModuleConfigSync,
+    type ModuleConfigSyncOptions
+} from './moduleSync'
 import { modulesConfig, uiConfig } from '@/types'
 
 class Storage {
-    private static mergeConfigs(current_config_item: any, default_config_item: any): any {
-        // 只保留默认配置中存在的键
-        const cleanConfig = _.pick(current_config_item, Object.keys(default_config_item))
-        const result: Record<string, any> = {}
-        // 递归处理
-        Object.keys(default_config_item).forEach((key) => {
-            if (_.isPlainObject(default_config_item[key])) {
-                // 空对象默认值表示字典类型，保留当前配置中的动态键
-                if (Object.keys(default_config_item[key]).length === 0) {
-                    result[key] = _.isPlainObject(current_config_item?.[key])
-                        ? current_config_item[key]
-                        : {}
-                    return
-                }
-                // 对嵌套对象递归合并
-                result[key] = this.mergeConfigs(cleanConfig[key], default_config_item[key])
-            } else {
-                // 非对象类型，优先使用当前配置值，否则使用默认值
-                result[key] =
-                    cleanConfig[key] !== undefined ? cleanConfig[key] : default_config_item[key]
-            }
-        })
-
-        return _.omitBy(result, _.isUndefined)
+    public static setUiConfig(
+        uiConfig: uiConfig,
+        adapter: StorageAdapter = getDefaultStorageAdapter()
+    ) {
+        adapter.set(STORAGE_KEYS.ui, uiConfig)
     }
 
-    public static setUiConfig(uiConfig: uiConfig) {
-        GM_setValue('ui', uiConfig)
+    public static getUiConfig(adapter: StorageAdapter = getDefaultStorageAdapter()): uiConfig {
+        const currentUiConfig = adapter.get(STORAGE_KEYS.ui, {})
+        return mergeConfigs(currentUiConfig, defaultValues.ui) as uiConfig
     }
 
-    public static getUiConfig(): uiConfig {
-        const currentUiConfig = GM_getValue('ui', {})
-        return this.mergeConfigs(currentUiConfig, defaultValues.ui) as uiConfig
+    public static setModuleConfig(
+        moduleConfig: modulesConfig,
+        adapter: StorageAdapter = getDefaultStorageAdapter()
+    ) {
+        writeModuleConfigToStorage(moduleConfig, adapter)
     }
 
-    public static setModuleConfig(moduleConfig: modulesConfig) {
-        GM_setValue('modules', moduleConfig)
+    public static getModuleConfig(
+        adapter: StorageAdapter = getDefaultStorageAdapter()
+    ): modulesConfig {
+        return loadModuleConfigFromStorage(adapter)
     }
 
-    public static getModuleConfig(): modulesConfig {
-        const currentModuleConfig = GM_getValue('modules', {})
-        return this.mergeConfigs(currentModuleConfig, defaultValues.modules)
+    public static createModuleConfigSync(
+        moduleConfig: modulesConfig,
+        options?: ModuleConfigSyncOptions
+    ): ModuleConfigSync {
+        return createModuleConfigSync(moduleConfig, options)
     }
+
+    public static createChannel<T>(
+        key: string,
+        defaultValue: T,
+        adapter?: StorageAdapter
+    ): CrossTabChannel<T> {
+        return createCrossTabChannel(key, defaultValue, adapter)
+    }
+}
+
+export {
+    STORAGE_KEYS,
+    createCrossTabChannel,
+    createModuleConfigSync,
+    getDefaultStorageAdapter,
+    loadModuleConfigFromStorage,
+    writeModuleConfigToStorage,
+    type CrossTabChannel,
+    type ModuleConfigSync,
+    type ModuleConfigSyncOptions,
+    type StorageAdapter,
+    type StorageKey
 }
 
 export default Storage

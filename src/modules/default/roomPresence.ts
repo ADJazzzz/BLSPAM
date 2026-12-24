@@ -1,14 +1,9 @@
 import { watch, type WatchStopHandle } from 'vue'
-import {
-    GM_addValueChangeListener,
-    GM_getValue,
-    GM_removeValueChangeListener,
-    GM_setValue
-} from '$'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { SPAMER_MODES } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
+import Storage, { STORAGE_KEYS } from '@/utils/storage'
 import {
     IDLE_ROOM_STATUS_TEXT,
     aggregateRoomPresence,
@@ -17,8 +12,8 @@ import {
 } from '@/utils/ui/roomInfoFormat'
 import type { SpamerMode, roomInfoItem } from '@/types'
 
-export const ROOM_PRESENCE_STORAGE_KEY = 'roomPresence'
-export const ROOM_CONTROL_STORAGE_KEY = 'roomControlCommands'
+export const ROOM_PRESENCE_STORAGE_KEY = STORAGE_KEYS.roomPresence
+export const ROOM_CONTROL_STORAGE_KEY = STORAGE_KEYS.roomControlCommands
 export const ROOM_PRESENCE_HEARTBEAT_INTERVAL = 5000
 export const ROOM_PRESENCE_TTL = 15000
 export const ROOM_CONTROL_COMMAND_TTL = 15000
@@ -185,8 +180,6 @@ class RoomPresence extends BaseModule {
     private unsubscribeRemote: (() => void) | null = null
     private unsubscribeRemoteCommand: (() => void) | null = null
     private removePageExitListener: (() => void) | null = null
-    private remoteListenerAttached = false
-    private remoteCommandListenerAttached = false
     private activeRoomId: number | null = null
     private activeUname: string | null = null
     private lastWriteSignature = ''
@@ -195,13 +188,21 @@ class RoomPresence extends BaseModule {
 
     constructor(moduleName: string, deps: RoomPresenceDeps = {}) {
         super(moduleName, deps)
+        const presenceChannel = Storage.createChannel<RoomPresenceRecord[]>(
+            ROOM_PRESENCE_STORAGE_KEY,
+            []
+        )
+        const commandChannel = Storage.createChannel<RoomControlCommand[]>(
+            ROOM_CONTROL_STORAGE_KEY,
+            []
+        )
         this.storage = deps.storage ?? {
-            get: () => GM_getValue(ROOM_PRESENCE_STORAGE_KEY, []),
-            set: (items) => GM_setValue(ROOM_PRESENCE_STORAGE_KEY, items)
+            get: () => presenceChannel.get(),
+            set: (items) => presenceChannel.set(items)
         }
         this.commandStorage = deps.commandStorage ?? {
-            get: () => GM_getValue(ROOM_CONTROL_STORAGE_KEY, []),
-            set: (commands) => GM_setValue(ROOM_CONTROL_STORAGE_KEY, commands)
+            get: () => commandChannel.get(),
+            set: (commands) => commandChannel.set(commands)
         }
         this.getBiliStore = () => deps.biliStore ?? useBiliStore()
         this.getUiStore = () => deps.uiStore ?? useUIStore()
@@ -211,45 +212,9 @@ class RoomPresence extends BaseModule {
         this.now = deps.now ?? (() => Date.now())
         this.tabId = deps.tabId ?? createUniqueId('tab')
         this.subscribeRemoteChange =
-            deps.onRemoteChange ??
-            ((handler) => {
-                if (this.remoteListenerAttached) return
-                if (typeof GM_addValueChangeListener !== 'function') return
-                this.remoteListenerAttached = true
-                const listenerId = GM_addValueChangeListener(
-                    ROOM_PRESENCE_STORAGE_KEY,
-                    (_key, _oldValue, newValue, remote) => {
-                        if (!remote) return
-                        handler(newValue)
-                    }
-                )
-                return () => {
-                    if (typeof GM_removeValueChangeListener === 'function') {
-                        GM_removeValueChangeListener(listenerId)
-                    }
-                    this.remoteListenerAttached = false
-                }
-            })
+            deps.onRemoteChange ?? ((handler) => presenceChannel.subscribeRemote(handler))
         this.subscribeRemoteCommand =
-            deps.onRemoteCommand ??
-            ((handler) => {
-                if (this.remoteCommandListenerAttached) return
-                if (typeof GM_addValueChangeListener !== 'function') return
-                this.remoteCommandListenerAttached = true
-                const listenerId = GM_addValueChangeListener(
-                    ROOM_CONTROL_STORAGE_KEY,
-                    (_key, _oldValue, newValue, remote) => {
-                        if (!remote) return
-                        handler(newValue)
-                    }
-                )
-                return () => {
-                    if (typeof GM_removeValueChangeListener === 'function') {
-                        GM_removeValueChangeListener(listenerId)
-                    }
-                    this.remoteCommandListenerAttached = false
-                }
-            })
+            deps.onRemoteCommand ?? ((handler) => commandChannel.subscribeRemote(handler))
         this.addPageExitListener =
             deps.addPageExitListener ??
             ((fn) => {

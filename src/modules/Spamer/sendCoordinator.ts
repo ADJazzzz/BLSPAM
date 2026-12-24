@@ -1,11 +1,6 @@
 import { watch, type WatchStopHandle } from 'vue'
-import {
-    GM_addValueChangeListener,
-    GM_getValue,
-    GM_removeValueChangeListener,
-    GM_setValue
-} from '$'
 import { useModuleStore } from '@/stores/useModuleStore'
+import Storage, { STORAGE_KEYS } from '@/utils/storage'
 import {
     DEFAULT_MIN_SEND_INTERVAL_SEC,
     MAX_SEND_INTERVAL_SEC,
@@ -14,7 +9,7 @@ import {
 } from '@/utils/ui/intervalValidation'
 import type { ScheduledSendHandle, SendCoordinatorLike } from './spamScheduler'
 
-export const SEND_COORDINATOR_STORAGE_KEY = 'sendCoordinatorLease'
+export const SEND_COORDINATOR_STORAGE_KEY = STORAGE_KEYS.sendCoordinatorLease
 export {
     DEFAULT_MIN_SEND_INTERVAL_SEC,
     MIN_SEND_INTERVAL_SEC,
@@ -111,35 +106,20 @@ export class SendCoordinator implements SendCoordinatorLike {
     private unsubscribeRemote: (() => void) | null = null
     private stopConfigWatcher: WatchStopHandle | null = null
     private removePageExitListener: (() => void) | null = null
-    private remoteListenerAttached = false
 
     constructor(deps: SendCoordinatorDeps = {}) {
+        const leaseChannel = Storage.createChannel<SendCoordinatorLease | null>(
+            SEND_COORDINATOR_STORAGE_KEY,
+            null
+        )
         this.getConfig =
             deps.getConfig ?? (() => useModuleStore().moduleConfig.setting.sendCoordinator)
         this.storage = deps.storage ?? {
-            get: () => GM_getValue(SEND_COORDINATOR_STORAGE_KEY, null),
-            set: (lease) => GM_setValue(SEND_COORDINATOR_STORAGE_KEY, lease)
+            get: () => leaseChannel.get(),
+            set: (lease) => leaseChannel.set(lease)
         }
         this.subscribeRemoteLease =
-            deps.onRemoteLeaseChange ??
-            ((handler) => {
-                if (this.remoteListenerAttached) return
-                if (typeof GM_addValueChangeListener !== 'function') return
-                this.remoteListenerAttached = true
-                const listenerId = GM_addValueChangeListener(
-                    SEND_COORDINATOR_STORAGE_KEY,
-                    (_key, _oldValue, newValue, remote) => {
-                        if (!remote) return
-                        handler(newValue)
-                    }
-                )
-                return () => {
-                    if (typeof GM_removeValueChangeListener === 'function') {
-                        GM_removeValueChangeListener(listenerId)
-                    }
-                    this.remoteListenerAttached = false
-                }
-            })
+            deps.onRemoteLeaseChange ?? ((handler) => leaseChannel.subscribeRemote(handler))
         this.addPageExitListener =
             deps.addPageExitListener ??
             ((fn) => {
