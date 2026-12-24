@@ -46,6 +46,9 @@ export default {
             enabledOrder: [],
             timelimit: 0
         },
+        QuickSend: {
+            itemsByRoom: {}
+        },
         setting: {
             saveSpamerStatus: {
                 enable: false,

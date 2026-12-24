@@ -2,6 +2,7 @@ import { dq, pollingQuery } from '@/utils/dom'
 
 export const BILI_SELECTORS = {
     chatItems: '.chat-items',
+    chatHistoryPanel: '.chat-history-panel',
     danmakuItemRight: '.danmaku-item-right',
     danmakuEmotionImage: '.danmaku-item-right img',
     danmakuMenu: '.danmaku-menu.p-fixed.ts-dot-4.p-relative.z-danmaku-menu',
@@ -346,5 +347,160 @@ export function mountControlPanelButtonSlot(
         disposed = true
         observer?.disconnect()
         observer = null
+    }
+}
+
+const QUICK_SEND_SLOT_ID = 'blspam-quick-send-slot'
+const QUICK_SEND_STYLE_ID = 'blspam-quick-send-host-style'
+const QUICK_SEND_HISTORY_HOST_CLASS = 'blspam-quick-send-history-host'
+const QUICK_SEND_HISTORY_EXPANDED_CLASS = 'blspam-quick-send-history-expanded'
+
+const ensureQuickSendHostStyles = () => {
+    if (document.getElementById(QUICK_SEND_STYLE_ID)) return
+    const style = document.createElement('style')
+    style.id = QUICK_SEND_STYLE_ID
+    style.textContent = `
+.chat-history-panel.${QUICK_SEND_HISTORY_HOST_CLASS} {
+    position: relative;
+    isolation: isolate;
+}
+.chat-history-panel.${QUICK_SEND_HISTORY_EXPANDED_CLASS} #chat-history-list {
+    padding-bottom: 38px !important;
+}
+.chat-history-panel.${QUICK_SEND_HISTORY_EXPANDED_CLASS} #brush-prompt,
+.chat-history-panel.${QUICK_SEND_HISTORY_EXPANDED_CLASS} .brush-prompt,
+.chat-history-panel.${QUICK_SEND_HISTORY_EXPANDED_CLASS} #welcome-area-bottom-vm {
+    bottom: 36px !important;
+}
+#${QUICK_SEND_SLOT_ID} {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+#${QUICK_SEND_SLOT_ID}:empty {
+    display: none;
+}
+`
+    document.head.appendChild(style)
+}
+
+export function setQuickSendBarHostActive(
+    slot: HTMLElement | null,
+    active: boolean,
+    expanded: boolean = active
+): void {
+    const historyPanel = slot?.parentElement ?? dq(BILI_SELECTORS.chatHistoryPanel)
+
+    if (slot) {
+        slot.style.display = active ? '' : 'none'
+    }
+    if (
+        historyPanel instanceof HTMLElement &&
+        historyPanel.classList.contains('chat-history-panel')
+    ) {
+        historyPanel.classList.toggle(QUICK_SEND_HISTORY_HOST_CLASS, active)
+        historyPanel.classList.toggle(QUICK_SEND_HISTORY_EXPANDED_CLASS, active && expanded)
+    }
+}
+
+export function mountQuickSendBarSlot(onReady: (slot: HTMLElement | null) => void): () => void {
+    let disposed = false
+    let bodyObserver: MutationObserver | null = null
+    let hostObserver: MutationObserver | null = null
+    let pollingStarted = false
+    let mountedSlot: HTMLElement | null = null
+
+    const attachToHost = (host: HTMLElement) => {
+        if (disposed) return
+        ensureQuickSendHostStyles()
+
+        const existing = host.querySelector(`:scope > #${QUICK_SEND_SLOT_ID}`)
+        if (existing instanceof HTMLElement) {
+            mountedSlot = existing
+            onReady(existing)
+            return
+        }
+
+        if (mountedSlot && mountedSlot.parentElement !== host) {
+            mountedSlot.remove()
+        }
+
+        const slot = document.createElement('div')
+        slot.id = QUICK_SEND_SLOT_ID
+        slot.style.display = 'none'
+        host.appendChild(slot)
+        mountedSlot = slot
+        onReady(slot)
+    }
+
+    const watchHost = (host: HTMLElement) => {
+        if (hostObserver || disposed) return
+        hostObserver = new MutationObserver(() => {
+            if (disposed) return
+            const latestHost = dq(BILI_SELECTORS.chatHistoryPanel)
+            if (
+                latestHost instanceof HTMLElement &&
+                (!mountedSlot ||
+                    !mountedSlot.isConnected ||
+                    mountedSlot.parentElement !== latestHost)
+            ) {
+                attachToHost(latestHost)
+            }
+        })
+        hostObserver.observe(host, { childList: true, subtree: false })
+        if (host.parentElement) {
+            hostObserver.observe(host.parentElement, { childList: true, subtree: false })
+        }
+    }
+
+    const startPolling = () => {
+        if (pollingStarted || disposed) return
+        pollingStarted = true
+
+        const immediateHost = dq(BILI_SELECTORS.chatHistoryPanel)
+        if (immediateHost instanceof HTMLElement) {
+            attachToHost(immediateHost)
+            watchHost(immediateHost)
+            return
+        }
+
+        pollingQuery(document, BILI_SELECTORS.chatHistoryPanel, 300, 1200, true)
+            .then((el) => {
+                if (disposed || !(el instanceof HTMLElement)) return
+                attachToHost(el)
+                watchHost(el)
+            })
+            .catch(() => {})
+    }
+
+    if (!dq(BILI_SELECTORS.chatHistoryPanel)) {
+        bodyObserver = new MutationObserver(() => {
+            if (dq(BILI_SELECTORS.chatHistoryPanel)) {
+                bodyObserver?.disconnect()
+                bodyObserver = null
+                startPolling()
+            }
+        })
+        bodyObserver.observe(document.body, { childList: true, subtree: true })
+    } else {
+        startPolling()
+    }
+
+    return () => {
+        disposed = true
+        bodyObserver?.disconnect()
+        bodyObserver = null
+        hostObserver?.disconnect()
+        hostObserver = null
+        setQuickSendBarHostActive(mountedSlot, false)
+        if (mountedSlot) {
+            mountedSlot.remove()
+            mountedSlot = null
+        }
+        onReady(null)
     }
 }

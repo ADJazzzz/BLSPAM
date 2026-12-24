@@ -81,6 +81,7 @@ const handleTabsClose = (name: number) => {
                         moduleStore.moduleConfig.Favorites.enabledOrder,
                         (k) => k === panel.key
                     )
+                    moduleStore.removeFavoriteQuickSendEverywhere(panel.key)
                 }
                 _.remove(moduleStore.moduleConfig.Favorites.favoritesTabPanels, { name })
                 moduleStore.moduleConfig.Favorites.favoritesTabsValue = name - 1

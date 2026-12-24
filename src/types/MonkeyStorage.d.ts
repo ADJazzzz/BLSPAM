@@ -26,6 +26,10 @@ interface modulesConfig {
         timelimit: number
     }
 
+    QuickSend: {
+        itemsByRoom: Record<string, QuickSendEntry[]>
+    }
+
     setting: {
         saveSpamerStatus: {
             enable: boolean
@@ -81,6 +85,18 @@ type favoritesTabPanels = {
     randomize: boolean
 }
 
-type menuIndex = 'TextView' | 'EmotionView' | 'FavoritesView' | 'RoomsView' | 'SettingView'
+type QuickSendEntry =
+    { kind: 'favorite'; panelKey: number } | { kind: 'emotion'; emoticonUnique: string }
 
-export { modulesConfig, uiConfig, menuIndex, roomInfoItem, SpamerMode }
+type menuIndex =
+    'TextView' | 'EmotionView' | 'FavoritesView' | 'QuickSendView' | 'RoomsView' | 'SettingView'
+
+export {
+    modulesConfig,
+    uiConfig,
+    menuIndex,
+    roomInfoItem,
+    SpamerMode,
+    favoritesTabPanels,
+    QuickSendEntry
+}

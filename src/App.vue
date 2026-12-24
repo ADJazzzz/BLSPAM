@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, shallowRef } from 'vue'
+import { computed, onUnmounted, shallowRef, watch } from 'vue'
 import {
     NConfigProvider,
     NMessageProvider,
@@ -10,23 +10,47 @@ import {
     NLayoutSider,
     NLayoutContent
 } from 'naive-ui'
-import { mountControlPanelButtonSlot } from './adapters/biliDom'
+import {
+    mountControlPanelButtonSlot,
+    mountQuickSendBarSlot,
+    setQuickSendBarHostActive
+} from './adapters/biliDom'
+import { useBiliStore } from './stores/useBiliStore'
+import { useModuleStore } from './stores/useModuleStore'
 import { useUIStore } from './stores/useUIStore'
 import ControlPanelButton from './components/ControlPanelButton.vue'
 import PanelMenu from './components/PanelMenu.vue'
 import PanelContent from './components/PanelContent.vue'
+import QuickSendBar from './components/QuickSendBar.vue'
 import Logger from './utils/logger'
 import { GM_addStyle } from '$'
+import { resolveQuickSendItems } from './utils/ui/quickSend'
 import { BILI_PALETTE, getBiliThemeConfig } from './utils/ui/theme'
 
 const logger = new Logger('App')
 const uiStore = useUIStore()
+const biliStore = useBiliStore()
+const moduleStore = useModuleStore()
 uiStore.uiConfig.isShowPanel = false
 uiStore.startThemeSync()
 
 const buttonSlot = shallowRef<Element | null>(null)
+const quickSendSlot = shallowRef<HTMLElement | null>(null)
+const isQuickSendCollapsed = shallowRef(false)
 const isLeftPartSlot = computed(
     () => buttonSlot.value?.classList.contains('icon-left-part') ?? false
+)
+const quickSendItems = computed(() =>
+    resolveQuickSendItems(
+        moduleStore.getRoomQuickSendEntries(biliStore.currentRoomId),
+        moduleStore.moduleConfig.Favorites.favoritesTabPanels,
+        biliStore.emotionData
+    )
+)
+const showChatQuickSendBar = computed(
+    () =>
+        Boolean(biliStore.loginInfo?.isLogin && biliStore.cookies) &&
+        quickSendItems.value.length > 0
 )
 
 const themeConfig = computed(() => getBiliThemeConfig(uiStore.uiConfig.theme))
@@ -52,9 +76,23 @@ const stopMountButtonSlot = mountControlPanelButtonSlot(
     () => logger.info('初始化完成')
 )
 
+const stopMountQuickSendSlot = mountQuickSendBarSlot((slot) => {
+    quickSendSlot.value = slot
+})
+
+watch(
+    [quickSendSlot, showChatQuickSendBar, isQuickSendCollapsed],
+    ([slot, active, collapsed]) => {
+        setQuickSendBarHostActive(slot, Boolean(slot && active), !collapsed)
+    },
+    { immediate: true }
+)
+
 onUnmounted(() => {
     stopMountButtonSlot()
+    stopMountQuickSendSlot()
     buttonSlot.value = null
+    quickSendSlot.value = null
 })
 
 // n-config-provider 的 preflight-style-disabled 属性不知道为什么不生效，只能这样了
@@ -73,6 +111,12 @@ GM_addStyle('body { font-size: 12px }')
                 <Teleport v-if="buttonSlot" :to="buttonSlot">
                     <ControlPanelButton :is-left-part="isLeftPartSlot" />
                 </Teleport>
+                <Teleport v-if="quickSendSlot && showChatQuickSendBar" :to="quickSendSlot">
+                    <QuickSendBar
+                        :items="quickSendItems"
+                        @update:collapsed="(val) => (isQuickSendCollapsed = val)"
+                    />
+                </Teleport>
                 <n-modal v-model:show="uiStore.uiConfig.isShowPanel" style="max-width: 1200px">
                     <n-layout has-sider :style="modalLayoutStyle">
                         <n-layout-sider
@@ -82,7 +126,7 @@ GM_addStyle('body { font-size: 12px }')
                             :collapsed-width="64"
                             :width="240"
                             :native-scrollbar="false"
-                            content-style="max-height: 320px; padding-top: 8px"
+                            content-style="max-height: 360px; padding-top: 8px"
                             :collapsed="uiStore.uiConfig.isCollapsed"
                             :on-update:collapsed="handleUpdateCollapse"
                         >

@@ -311,7 +311,8 @@ onUnmounted(() => {
 
 <style scoped>
 .rooms-view {
-    min-width: min(560px, calc(100vw - 140px));
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .rooms-header {

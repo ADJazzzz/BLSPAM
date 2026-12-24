@@ -8,6 +8,7 @@ import { useUIStore } from '../stores/useUIStore'
 import TextIcon from '@/assets/TextIcon.svg?component'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 import FavoritesIcon from '@/assets/FavoritesIcon.svg?component'
+import QuickSendIcon from '@/assets/QuickSendIcon.svg?component'
 import RoomsIcon from '@/assets/RoomsIcon.svg?component'
 import SettingIcon from '@/assets/SettingIcon.svg?component'
 
@@ -33,6 +34,11 @@ const menuOptions = computed<MenuOption[]>(() => [
         label: '收藏夹',
         key: 'FavoritesView',
         icon: renderIcon(FavoritesIcon)
+    },
+    {
+        label: '快捷发送',
+        key: 'QuickSendView',
+        icon: renderIcon(QuickSendIcon)
     },
     {
         label: '活跃直播间',

@@ -57,6 +57,13 @@ function registerControllers(): void {
         stopRoom: (roomId) => roomPresence.requestStopRoom(roomId),
         stopAllRooms: () => roomPresence.requestStopAllRooms()
     })
+
+    const quickSender = getOrCreateModule('Spamer_QuickSender', functionModules.Spamer_QuickSender)
+    moduleStore.registerQuickSend({
+        sendFavorite: (panelKey) => quickSender.sendFavorite(panelKey),
+        sendEmotion: (emoticonUnique, displayLabel) =>
+            quickSender.sendEmotion(emoticonUnique, displayLabel)
+    })
 }
 
 function loadDefaultModules(): Promise<void[]> {
