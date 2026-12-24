@@ -2,7 +2,13 @@ import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
 import { clampTextInterval } from '@/utils/danmaku'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
+import {
+    SpamScheduler,
+    formatTime,
+    resolveIntervalDelay,
+    type SendCoordinatorLike
+} from './spamScheduler'
+import { globalSendCoordinator } from './sendCoordinator'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
 interface PanelWithMsgs {
@@ -17,6 +23,7 @@ export interface FavoritesSpamerDeps extends BaseModuleDeps {
     notify?: NotifyResolver
     getRoomId?: () => number | undefined
     getMaxDanmakuLength?: () => number | undefined
+    coordinator?: SendCoordinatorLike | null
 }
 
 class FavoritesSpamer extends BaseModule {
@@ -27,6 +34,7 @@ class FavoritesSpamer extends BaseModule {
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
     private getMaxDanmakuLength: () => number | undefined
+    private coordinator: SendCoordinatorLike | null
 
     constructor(moduleName: string, deps: FavoritesSpamerDeps = {}) {
         super(moduleName, deps)
@@ -35,6 +43,7 @@ class FavoritesSpamer extends BaseModule {
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getMaxDanmakuLength =
             deps.getMaxDanmakuLength ?? (() => useBiliStore().infoByuser?.property.danmu.length)
+        this.coordinator = deps.coordinator === undefined ? globalSendCoordinator : deps.coordinator
     }
 
     private getEnabledPanelsInOrder(textinterval: number): PanelWithMsgs[] {
@@ -104,6 +113,7 @@ class FavoritesSpamer extends BaseModule {
             },
             getDelayMs: () => getPanelDelay(enabledPanels[panelIndex]),
             timeLimitMs: formatTime(timelimit),
+            coordinator: this.coordinator,
             onTimeLimit: () => {
                 this.stop()
                 this.moduleStore.updateSaveSpamerStatusList(roomid, 'Favorites', false)

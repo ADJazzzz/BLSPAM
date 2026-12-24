@@ -2,7 +2,13 @@ import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
 import { clampTextInterval, getRoomTextMsg } from '@/utils/danmaku'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
+import {
+    SpamScheduler,
+    formatTime,
+    resolveIntervalDelay,
+    type SendCoordinatorLike
+} from './spamScheduler'
+import { globalSendCoordinator } from './sendCoordinator'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
 export interface TextSpamerDeps extends BaseModuleDeps {
@@ -10,6 +16,7 @@ export interface TextSpamerDeps extends BaseModuleDeps {
     notify?: NotifyResolver
     getRoomId?: () => number | undefined
     getMaxDanmakuLength?: () => number | undefined
+    coordinator?: SendCoordinatorLike | null
 }
 
 class TextSpamer extends BaseModule {
@@ -19,6 +26,7 @@ class TextSpamer extends BaseModule {
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
     private getMaxDanmakuLength: () => number | undefined
+    private coordinator: SendCoordinatorLike | null
 
     constructor(moduleName: string, deps: TextSpamerDeps = {}) {
         super(moduleName, deps)
@@ -27,6 +35,7 @@ class TextSpamer extends BaseModule {
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getMaxDanmakuLength =
             deps.getMaxDanmakuLength ?? (() => useBiliStore().infoByuser?.property.danmu.length)
+        this.coordinator = deps.coordinator === undefined ? globalSendCoordinator : deps.coordinator
     }
 
     public start(): void {
@@ -74,6 +83,7 @@ class TextSpamer extends BaseModule {
             },
             getDelayMs: () => resolveIntervalDelay(timeinterval, timeintervalMax, randomize),
             timeLimitMs: formatTime(timelimit),
+            coordinator: this.coordinator,
             onTimeLimit: () => {
                 this.stop()
                 this.moduleStore.updateSaveSpamerStatusList(roomid, 'TextSpam', false)

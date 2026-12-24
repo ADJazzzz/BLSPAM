@@ -1,5 +1,6 @@
 import * as defaultModules from '@/modules/default'
 import Default_RoomPresence from '@/modules/default/roomPresence'
+import { globalSendCoordinator } from '@/modules/Spamer/sendCoordinator'
 import * as functionModules from '@/modules'
 import BaseModule from '@/modules/BaseModule'
 import { useModuleStore } from '@/stores/useModuleStore'
@@ -112,6 +113,7 @@ export async function loadModules(): Promise<void> {
 
     const roomPresence = getOrCreateModule('Default_RoomPresence', Default_RoomPresence)
     void roomPresence.run()
+    globalSendCoordinator.start()
 
     const logger = new Logger('LoadModules')
     let errorCount = 0

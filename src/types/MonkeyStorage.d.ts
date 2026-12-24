@@ -31,6 +31,10 @@ interface modulesConfig {
             enable: boolean
             saveSpamerStatusList: saveSpamerStatusListItem[]
         }
+        sendCoordinator: {
+            enable: boolean
+            minInterval: number
+        }
         autoCheckUpdate: {
             enable: boolean
         }

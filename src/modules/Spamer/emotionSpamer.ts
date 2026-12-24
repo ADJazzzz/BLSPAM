@@ -4,13 +4,20 @@ import { useBiliStore } from '@/stores/useBiliStore'
 import { filterAvailableEmotions } from '@/utils/emotion'
 import type { BiliAPIMethods, BiliAPIResponse } from '@/types'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
+import {
+    SpamScheduler,
+    formatTime,
+    resolveIntervalDelay,
+    type SendCoordinatorLike
+} from './spamScheduler'
+import { globalSendCoordinator } from './sendCoordinator'
 
 export interface EmotionSpamerDeps extends BaseModuleDeps {
     api?: Pick<BiliAPIMethods, 'sendEmotion'>
     notify?: NotifyResolver
     getRoomId?: () => number | undefined
     getEmotionData?: () => BiliAPIResponse.GetEmoticons.EmoticonPackage[]
+    coordinator?: SendCoordinatorLike | null
 }
 
 class EmotionSpamer extends BaseModule {
@@ -20,6 +27,7 @@ class EmotionSpamer extends BaseModule {
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
     private getEmotionData: () => BiliAPIResponse.GetEmoticons.EmoticonPackage[]
+    private coordinator: SendCoordinatorLike | null
 
     constructor(moduleName: string, deps: EmotionSpamerDeps = {}) {
         super(moduleName, deps)
@@ -27,6 +35,7 @@ class EmotionSpamer extends BaseModule {
         this.notify = deps.notify
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getEmotionData = deps.getEmotionData ?? (() => useBiliStore().emotionData)
+        this.coordinator = deps.coordinator === undefined ? globalSendCoordinator : deps.coordinator
     }
 
     public start(): void {
@@ -78,6 +87,7 @@ class EmotionSpamer extends BaseModule {
             },
             getDelayMs: () => resolveIntervalDelay(timeinterval, timeintervalMax, randomize),
             timeLimitMs: formatTime(timelimit),
+            coordinator: this.coordinator,
             onTimeLimit: () => {
                 this.stop()
                 this.moduleStore.updateSaveSpamerStatusList(roomid, 'EmotionSpam', false)

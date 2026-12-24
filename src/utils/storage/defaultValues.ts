@@ -51,6 +51,10 @@ export default {
                 enable: false,
                 saveSpamerStatusList: []
             },
+            sendCoordinator: {
+                enable: true,
+                minInterval: 2
+            },
             autoCheckUpdate: {
                 enable: true
             },

@@ -8,6 +8,7 @@ interface HelpInfoItem {
 interface HelpInfo {
     SettingView: {
         saveSpamerStatus: HelpInfoItem
+        sendCoordinator: HelpInfoItem
         autoCheckUpdate: HelpInfoItem
         danmakuModules: HelpInfoItem
         danmakuDetail: HelpInfoItem
