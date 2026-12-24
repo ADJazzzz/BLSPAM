@@ -1,66 +1,126 @@
+import { watch, type WatchStopHandle } from 'vue'
 import type { NotificationApi } from 'naive-ui'
 import { useBiliStore } from '@/stores/useBiliStore'
+import { SPAMER_MODES } from '@/stores/useModuleStore'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 
 export interface SaveSpamerStatusDeps extends BaseModuleDeps {
     getRoomId?: () => number | undefined
+    getUname?: () => string | undefined
     notify?: () => Pick<NotificationApi, 'create'>
 }
 
 class SaveSpamerStatus extends BaseModule {
     config = this.moduleStore.moduleConfig.setting.saveSpamerStatus
     private getRoomId: () => number | undefined
+    private getUname: () => string | undefined
     private notify: () => Pick<NotificationApi, 'create'>
+    private stopRunningStateWatcher: WatchStopHandle | null = null
+    private stopEnableWatcher: WatchStopHandle | null = null
 
     constructor(moduleName: string, deps: SaveSpamerStatusDeps = {}) {
         super(moduleName, deps)
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
+        this.getUname = deps.getUname ?? (() => useBiliStore().masterInfo?.info?.uname)
         this.notify = deps.notify ?? (() => useDiscreteAPI(['notification']).notification)
     }
 
-    public async run() {
-        if (this.config.enable) {
-            const currentRoomId = this.getRoomId()
+    private bindLifecycleWatchers(): void {
+        this.stopRunningStateWatcher = watch(
+            () => SPAMER_MODES.map((m) => this.moduleStore.runningState[m.key]),
+            (nextStates, prevStates) => {
+                const currentRoomId = this.getRoomId()
+                if (!currentRoomId) return
+                const uname = this.getUname()
+                for (let i = 0; i < SPAMER_MODES.length; i++) {
+                    const isRunning = nextStates[i]
+                    const wasRunning = prevStates[i]
+                    if (isRunning === wasRunning) continue
+                    this.moduleStore.updateSaveSpamerStatusList(
+                        currentRoomId,
+                        SPAMER_MODES[i].key,
+                        isRunning,
+                        uname
+                    )
+                }
+            },
+            { flush: 'sync' }
+        )
 
-            if (!currentRoomId) {
-                this.logger.log('未检测到房间ID，跳过恢复')
-                this.moduleStore.resetRunningStates()
-                return
-            }
+        this.stopEnableWatcher = watch(
+            () => this.config.enable,
+            (enabled, prevEnabled) => {
+                if (enabled === prevEnabled) return
+                if (!enabled) {
+                    this.moduleStore.clearSaveSpamerStatusList()
+                    return
+                }
+                const currentRoomId = this.getRoomId()
+                if (!currentRoomId) return
+                const uname = this.getUname()
+                for (const mode of this.moduleStore.runningModes) {
+                    this.moduleStore.updateSaveSpamerStatusList(currentRoomId, mode, true, uname)
+                }
+            },
+            { flush: 'sync' }
+        )
+    }
 
-            const savedEntry = this.config.saveSpamerStatusList.find(
-                (item) => item.roomid === currentRoomId
-            )
-            const modulesToRestore = savedEntry?.modules ?? []
-
-            this.moduleStore.resetRunningStates()
-
-            if (modulesToRestore.length === 0) {
-                this.logger.log(`房间 ${currentRoomId} 无待恢复的独轮车状态`)
-                return
-            }
-
-            this.logger.log(
-                `将在房间 ${currentRoomId} 恢复独轮车状态: ${modulesToRestore.join(', ')}`
-            )
-
-            const uname = savedEntry?.uname ?? '未知用户'
-
-            for (const module of modulesToRestore) {
-                this.moduleStore.startSpamer(module)
-            }
-
-            const notification = this.notify()
-            notification.create({
-                content: `将在「${uname}」的直播间恢复独轮车状态，如需关闭请到控制面板关闭并刷新网页`,
-                closable: false,
-                duration: 6e3
-            })
-        } else {
-            this.config.saveSpamerStatusList = []
-            this.moduleStore.resetRunningStates()
+    public dispose(): void {
+        if (this.stopRunningStateWatcher) {
+            this.stopRunningStateWatcher()
+            this.stopRunningStateWatcher = null
         }
+        if (this.stopEnableWatcher) {
+            this.stopEnableWatcher()
+            this.stopEnableWatcher = null
+        }
+    }
+
+    public async run() {
+        this.dispose()
+
+        if (!this.config.enable) {
+            this.moduleStore.clearSaveSpamerStatusList()
+            this.moduleStore.resetRunningStates()
+            this.bindLifecycleWatchers()
+            return
+        }
+
+        const currentRoomId = this.getRoomId()
+        this.moduleStore.resetRunningStates()
+        this.bindLifecycleWatchers()
+
+        if (!currentRoomId) {
+            this.logger.log('未检测到房间ID，跳过恢复')
+            return
+        }
+
+        const savedEntry = this.config.saveSpamerStatusList.find(
+            (item) => item.roomid === currentRoomId
+        )
+        const modulesToRestore = savedEntry?.modules ?? []
+
+        if (modulesToRestore.length === 0) {
+            this.logger.log(`房间 ${currentRoomId} 无待恢复的独轮车状态`)
+            return
+        }
+
+        this.logger.log(`将在房间 ${currentRoomId} 恢复独轮车状态: ${modulesToRestore.join(', ')}`)
+
+        const uname = savedEntry?.uname ?? '未知用户'
+
+        for (const module of modulesToRestore) {
+            this.moduleStore.startSpamer(module)
+        }
+
+        const notification = this.notify()
+        notification.create({
+            content: `将在「${uname}」的直播间恢复独轮车状态，如需关闭请到控制面板关闭并刷新网页`,
+            closable: false,
+            duration: 6e3
+        })
     }
 }
 

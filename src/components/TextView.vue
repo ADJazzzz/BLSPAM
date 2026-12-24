@@ -88,17 +88,10 @@ const handleStartSpamer = () => {
         }
         uiStore.uiConfig.isShowPanel = false
         moduleStore.startSpamer('TextSpam')
-        moduleStore.updateSaveSpamerStatusList(
-            currentRoomId.value ?? undefined,
-            'TextSpam',
-            true,
-            biliStore.masterInfo?.info?.uname
-        )
     }
 }
 const handleStopSpamer = () => {
     moduleStore.stopSpamer('TextSpam')
-    moduleStore.updateSaveSpamerStatusList(currentRoomId.value ?? undefined, 'TextSpam', false)
 }
 
 const rules = computed(() => ({

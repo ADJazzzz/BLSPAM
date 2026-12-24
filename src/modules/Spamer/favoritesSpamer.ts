@@ -116,7 +116,6 @@ class FavoritesSpamer extends BaseModule {
             coordinator: this.coordinator,
             onTimeLimit: () => {
                 this.stop()
-                this.moduleStore.updateSaveSpamerStatusList(roomid, 'Favorites', false)
             }
         })
     }

@@ -378,13 +378,6 @@ class RoomPresence extends BaseModule {
             if (!targetsThisTab) continue
 
             const stopped = this.moduleStore.stopAllLocalSpamers()
-            if (this.moduleStore.moduleConfig.setting.saveSpamerStatus.enable) {
-                if (cmd.targetRoomId === null) {
-                    this.moduleStore.clearSaveSpamerStatusList()
-                } else {
-                    this.moduleStore.removeSaveSpamerStatusRoom(cmd.targetRoomId)
-                }
-            }
 
             if (stopped.length > 0) {
                 const labels = stopped
@@ -410,14 +403,9 @@ class RoomPresence extends BaseModule {
         const currentRoomId = this.getCurrentRoomId()
         if (currentRoomId === roomId) {
             const stopped = this.moduleStore.stopAllLocalSpamers()
-            if (this.moduleStore.moduleConfig.setting.saveSpamerStatus.enable) {
-                this.moduleStore.removeSaveSpamerStatusRoom(roomId)
-            }
             if (stopped.length > 0 && this.activeRoomId !== null && this.activeUname !== null) {
                 this.updateRoomInfo(this.activeRoomId, this.activeUname)
             }
-        } else if (this.moduleStore.moduleConfig.setting.saveSpamerStatus.enable) {
-            this.moduleStore.removeSaveSpamerStatusRoom(roomId)
         }
 
         this.dispatchStopCommand(roomId)
@@ -425,9 +413,6 @@ class RoomPresence extends BaseModule {
 
     public requestStopAllRooms(): void {
         const stopped = this.moduleStore.stopAllLocalSpamers()
-        if (this.moduleStore.moduleConfig.setting.saveSpamerStatus.enable) {
-            this.moduleStore.clearSaveSpamerStatusList()
-        }
         if (stopped.length > 0 && this.activeRoomId !== null && this.activeUname !== null) {
             this.updateRoomInfo(this.activeRoomId, this.activeUname)
         }

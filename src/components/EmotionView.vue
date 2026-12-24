@@ -149,18 +149,11 @@ const handleStartSpamer = () => {
     } else {
         uiStore.uiConfig.isShowPanel = false
         moduleStore.startSpamer('EmotionSpam')
-        moduleStore.updateSaveSpamerStatusList(
-            currentRoomID.value ?? undefined,
-            'EmotionSpam',
-            true,
-            biliStore.masterInfo?.info?.uname
-        )
     }
 }
 
 const handleStopSpamer = () => {
     moduleStore.stopSpamer('EmotionSpam')
-    moduleStore.updateSaveSpamerStatusList(currentRoomID.value ?? undefined, 'EmotionSpam', false)
 }
 </script>
 

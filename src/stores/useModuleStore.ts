@@ -200,11 +200,14 @@ export const useModuleStore = defineStore('modules', () => {
     }
 
     const stopRoomSpamer = (roomId: number) => {
+        if (!Number.isSafeInteger(roomId) || roomId <= 0) return
+        removeSaveSpamerStatusRoom(roomId)
         if (!roomControlHandler) return
         roomControlHandler.stopRoom(roomId)
     }
 
     const stopAllRoomsSpamer = () => {
+        clearSaveSpamerStatusList()
         if (roomControlHandler) {
             roomControlHandler.stopAllRooms()
         } else {
@@ -261,6 +264,7 @@ export const useModuleStore = defineStore('modules', () => {
         const index = list.findIndex((item) => item.roomid === roomId)
 
         if (enabled) {
+            if (!moduleConfig.setting.saveSpamerStatus.enable) return
             if (index === -1) {
                 list.push({ uname: uname ?? '未知主播', roomid: roomId, modules: [moduleName] })
                 return
