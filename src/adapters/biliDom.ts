@@ -3,6 +3,7 @@ import { dq, pollingQuery } from '@/utils/dom'
 export const BILI_SELECTORS = {
     chatItems: '.chat-items',
     danmakuItemRight: '.danmaku-item-right',
+    danmakuEmotionImage: '.danmaku-item-right img',
     danmakuMenu: '.danmaku-menu.p-fixed.ts-dot-4.p-relative.z-danmaku-menu',
     danmakuMenuContainer: '.none-select',
     controlPanel: '#control-panel-ctnr-box',
@@ -15,14 +16,35 @@ export interface DanmakuNodeLike {
     dataset: {
         danmaku?: string
         replymid?: string
+        type?: string
+        fileId?: string
+        image?: string
     }
     querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null
 }
 
+export type DanmakuPayload =
+    | { kind: 'text'; msg: string }
+    | {
+          kind: 'emotion'
+          emoticonUnique?: string
+          label: string
+          imageUrl?: string
+      }
+
 export type DanmakuParseResult =
     | { status: 'ignore' }
-    | { status: 'ok'; msg: string }
+    | ({ status: 'ok' } & DanmakuPayload)
     | { status: 'invalid'; reason: 'missing_data' | 'missing_reply_uname' }
+
+export function isBigEmotionDanmakuNode(
+    node: Pick<DanmakuNodeLike, 'classList' | 'dataset'>
+): boolean {
+    if (!node.classList.contains('chat-item') || !node.classList.contains('danmaku-item')) {
+        return false
+    }
+    return node.classList.contains('chat-emoticon') || node.dataset.type === '1'
+}
 
 export function isSupportedDanmakuClassList(
     classList: Pick<DOMTokenList, 'contains' | 'length'>
@@ -45,6 +67,26 @@ export function isSupportedDanmakuClassList(
 }
 
 export function parseDanmakuNode(node: DanmakuNodeLike): DanmakuParseResult {
+    if (isBigEmotionDanmakuNode(node)) {
+        const emoticonUnique = node.dataset.fileId?.trim() || undefined
+        const imgEl = node.querySelector(BILI_SELECTORS.danmakuEmotionImage)
+        const imageUrl =
+            node.dataset.image?.trim() || imgEl?.getAttribute('src')?.trim() || undefined
+        const label = node.dataset.danmaku?.trim() || imgEl?.getAttribute('alt')?.trim() || ''
+
+        if (!emoticonUnique && !imageUrl) {
+            return { status: 'ignore' }
+        }
+
+        return {
+            status: 'ok',
+            kind: 'emotion',
+            emoticonUnique,
+            label,
+            imageUrl
+        }
+    }
+
     if (!isSupportedDanmakuClassList(node.classList)) {
         return { status: 'ignore' }
     }
@@ -56,7 +98,7 @@ export function parseDanmakuNode(node: DanmakuNodeLike): DanmakuParseResult {
     }
 
     if (replyMid === '0') {
-        return { status: 'ok', msg: danmaku }
+        return { status: 'ok', kind: 'text', msg: danmaku }
     }
 
     const replyUname = node.querySelector('[data-uname]')?.getAttribute('data-uname')
@@ -64,11 +106,11 @@ export function parseDanmakuNode(node: DanmakuNodeLike): DanmakuParseResult {
         return { status: 'invalid', reason: 'missing_reply_uname' }
     }
 
-    return { status: 'ok', msg: `@${replyUname} ${danmaku}` }
+    return { status: 'ok', kind: 'text', msg: `@${replyUname} ${danmaku}` }
 }
 
 export interface DanmakuObserverCallbacks {
-    onDanmaku: (node: HTMLElement, msg: string) => void
+    onDanmaku: (node: HTMLElement, payload: DanmakuPayload) => void
     onInvalid: (node: HTMLElement, reason: 'missing_data' | 'missing_reply_uname') => void
     onRemoved?: (node: HTMLElement) => void
     includeExisting?: boolean
@@ -86,7 +128,16 @@ export function observeDanmakuList(callbacks: DanmakuObserverCallbacks): () => v
             callbacks.onInvalid(node, parsed.reason)
             return
         }
-        callbacks.onDanmaku(node, parsed.msg)
+        if (parsed.kind === 'emotion') {
+            callbacks.onDanmaku(node, {
+                kind: 'emotion',
+                emoticonUnique: parsed.emoticonUnique,
+                label: parsed.label,
+                imageUrl: parsed.imageUrl
+            })
+            return
+        }
+        callbacks.onDanmaku(node, { kind: 'text', msg: parsed.msg })
     }
 
     const observer = new MutationObserver((mutationsList) => {
@@ -111,11 +162,17 @@ export function observeDanmakuList(callbacks: DanmakuObserverCallbacks): () => v
     return () => observer.disconnect()
 }
 
-export function createDanmakuActionContainer(node: HTMLElement): HTMLElement | null {
+export function createDanmakuActionContainer(
+    node: HTMLElement,
+    kind: 'text' | 'emotion' = 'text'
+): HTMLElement | null {
     const msgEle = node.querySelector(BILI_SELECTORS.danmakuItemRight)
     if (!msgEle) return null
     const btnContainer = document.createElement('div')
-    btnContainer.style.cssText = 'display: inline-block; vertical-align: middle;'
+    btnContainer.style.cssText =
+        kind === 'emotion'
+            ? 'display: inline-flex; align-items: center; align-self: center; vertical-align: middle; flex-shrink: 0; margin-left: 4px;'
+            : 'display: inline-block; vertical-align: middle;'
     msgEle.after(btnContainer)
     return btnContainer
 }
