@@ -6,6 +6,7 @@ import {
     createDanmakuMenuController,
     observeDanmakuList,
     type DanmakuMenuController,
+    type DanmakuMenuTarget,
     type DanmakuPayload
 } from '@/adapters/biliDom'
 import { biliApi } from '@/modules/biliApi'
@@ -76,6 +77,8 @@ class danmakuModules extends BaseModule {
                 darkItemHoverBg: BILI_PALETTE.dark.menuItemHoverBg
             },
             onRepeat: (msg) => void this.dmRepeat(msg),
+            onEmotionRepeat: (emoticonUnique, displayLabel) =>
+                void this.dmEmotionRepeat(emoticonUnique, displayLabel),
             onCopy: (msg) => void this.dmCopy(msg)
         })
     }
@@ -105,23 +108,29 @@ class danmakuModules extends BaseModule {
         this.mountedContainers.clear()
     }
 
-    private bindMenuListener(node: HTMLElement, msg: string) {
+    private bindMenuListener(node: HTMLElement, target: DanmakuMenuTarget | null) {
         this.unbindMenuListener(node)
-        const listener = () => this.menuController.show(msg)
-        node.addEventListener('click', listener)
+        const listener = () => {
+            if (target) {
+                this.menuController.show(target)
+            } else {
+                this.menuController.clear()
+            }
+        }
+        node.addEventListener('click', listener, true)
         this.menuListeners.set(node, listener)
     }
 
     private unbindMenuListener(node: HTMLElement) {
         const listener = this.menuListeners.get(node)
         if (!listener) return
-        node.removeEventListener('click', listener)
+        node.removeEventListener('click', listener, true)
         this.menuListeners.delete(node)
     }
 
     private unbindAllMenuListeners() {
         for (const [node, listener] of this.menuListeners.entries()) {
-            node.removeEventListener('click', listener)
+            node.removeEventListener('click', listener, true)
         }
         this.menuListeners.clear()
     }
@@ -155,27 +164,38 @@ class danmakuModules extends BaseModule {
 
     private dmOB(mode: 'menu' | 'direct') {
         this.deactivate()
-        const availableEmotionIndex =
-            mode === 'direct' ? buildAvailableEmotionIndex(this.getEmotionData()) : null
+        const availableEmotionIndex = buildAvailableEmotionIndex(this.getEmotionData())
 
         this.stopObserving = this.observeList({
             onInvalid: (node, reason) => this.handleInvalidNode(node, reason),
             onDanmaku: (node: HTMLElement, payload: DanmakuPayload) => {
                 if (payload.kind === 'text') {
                     if (mode === 'menu') {
-                        this.bindMenuListener(node, payload.msg)
+                        this.bindMenuListener(node, { kind: 'text', msg: payload.msg })
                     } else {
                         this.renderTextDirectly(node, payload.msg)
                     }
                     return
                 }
 
-                if (mode !== 'direct' || !availableEmotionIndex) return
                 const matched = matchAvailableEmotion(payload, availableEmotionIndex)
-                if (!matched) return
+                if (!matched) {
+                    if (mode === 'menu') {
+                        this.bindMenuListener(node, null)
+                    }
+                    return
+                }
 
                 const displayLabel = payload.label || matched.emoji || matched.emoticon_unique
-                this.renderEmotionDirectly(node, matched.emoticon_unique, displayLabel)
+                if (mode === 'menu') {
+                    this.bindMenuListener(node, {
+                        kind: 'emotion',
+                        emoticonUnique: matched.emoticon_unique,
+                        displayLabel
+                    })
+                } else {
+                    this.renderEmotionDirectly(node, matched.emoticon_unique, displayLabel)
+                }
             },
             onRemoved: (node) => {
                 this.unmountDirect(node)
@@ -330,9 +350,7 @@ class danmakuModules extends BaseModule {
                     this.config.enable,
                     this.config.mode,
                     this.config.enable && this.config.mode === 'direct' ? this.getTheme() : null,
-                    this.config.enable && this.config.mode === 'direct'
-                        ? this.getEmotionData()
-                        : null
+                    this.config.enable ? this.getEmotionData() : null
                 ] as const,
             ([enable, mode]) => {
                 if (enable) {

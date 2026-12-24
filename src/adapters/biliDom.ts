@@ -187,14 +187,20 @@ export interface DanmakuMenuTheme {
     darkItemHoverBg: string
 }
 
+export type DanmakuMenuTarget =
+    | { kind: 'text'; msg: string }
+    | { kind: 'emotion'; emoticonUnique: string; displayLabel: string }
+
 export interface DanmakuMenuActions {
     onRepeat: (msg: string) => void
+    onEmotionRepeat: (emoticonUnique: string, displayLabel: string) => void
     onCopy: (msg: string) => void
     theme: DanmakuMenuTheme
 }
 
 export interface DanmakuMenuController {
-    show: (msg: string) => void
+    show: (target: DanmakuMenuTarget) => void
+    clear: () => void
     dispose: () => void
 }
 
@@ -236,25 +242,72 @@ html[lab-style*="dark"] .danmaku-menu .none-select .blspam-dm-menu-item .blspam-
 }
 
 export function createDanmakuMenuController(actions: DanmakuMenuActions): DanmakuMenuController {
-    let currentMsg = ''
+    let currentTarget: DanmakuMenuTarget | null = null
     let observedMenu: HTMLElement | null = null
     let menuObserver: MutationObserver | null = null
+    let hasBeenVisible = false
+    let showSeq = 0
+    let pendingSyncRaf: number | null = null
+
+    const getTargetKey = (target: DanmakuMenuTarget): string =>
+        target.kind === 'text'
+            ? `text:${target.msg}`
+            : `emotion:${target.emoticonUnique}:${target.displayLabel}`
+
+    const cancelScheduledSync = () => {
+        if (pendingSyncRaf !== null) {
+            window.cancelAnimationFrame(pendingSyncRaf)
+            pendingSyncRaf = null
+        }
+    }
+
+    const disconnectObserver = () => {
+        menuObserver?.disconnect()
+        menuObserver = null
+        observedMenu = null
+        hasBeenVisible = false
+    }
 
     const removeMenuItems = (menu: HTMLElement) => {
-        menu.querySelectorAll('.dm-repeat, .danmaku-copy').forEach((element) => {
+        menu.querySelectorAll(
+            '.blspam-dm-menu-item, .dm-repeat, .dm-emotion-repeat, .danmaku-copy'
+        ).forEach((element) => {
             element.remove()
         })
     }
 
-    const ensureMenuItem = (
+    const hasExpectedMenuItems = (menu: HTMLElement, target: DanmakuMenuTarget): boolean => {
+        const containers = menu.querySelectorAll(BILI_SELECTORS.danmakuMenuContainer)
+        if (containers.length === 0) return false
+        const targetKey = getTargetKey(target)
+        const expectedClasses =
+            target.kind === 'text' ? ['dm-repeat', 'danmaku-copy'] : ['dm-emotion-repeat']
+
+        for (const container of Array.from(containers)) {
+            const items = container.querySelectorAll<HTMLElement>('.blspam-dm-menu-item')
+            if (items.length !== expectedClasses.length) return false
+            for (const className of expectedClasses) {
+                const item = container.querySelector<HTMLElement>(
+                    `.blspam-dm-menu-item.${className}`
+                )
+                if (!item || item.dataset.blspamMenuKey !== targetKey) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    const appendMenuItem = (
         container: Element,
         className: string,
         label: string,
+        targetKey: string,
         onClick: () => void
     ) => {
-        if (container.querySelector(`.${className}`)) return
         const item = document.createElement('div')
         item.classList.add('blspam-dm-menu-item', className)
+        item.dataset.blspamMenuKey = targetKey
         item.addEventListener('click', onClick)
 
         const link = document.createElement('a')
@@ -270,11 +323,16 @@ export function createDanmakuMenuController(actions: DanmakuMenuActions): Danmak
         observedMenu = menu
         menuObserver = new MutationObserver((mutationsList) => {
             for (const mutation of mutationsList) {
-                if (mutation.attributeName === 'style' && menu.style.display === 'none') {
+                if (mutation.attributeName !== 'style') continue
+                if (menu.style.display !== 'none') {
+                    hasBeenVisible = true
+                    continue
+                }
+                if (hasBeenVisible) {
                     removeMenuItems(menu)
-                    menuObserver?.disconnect()
-                    menuObserver = null
-                    observedMenu = null
+                    currentTarget = null
+                    cancelScheduledSync()
+                    disconnectObserver()
                     break
                 }
             }
@@ -282,29 +340,69 @@ export function createDanmakuMenuController(actions: DanmakuMenuActions): Danmak
         menuObserver.observe(menu, { attributes: true, attributeFilter: ['style'] })
     }
 
-    return {
-        show: (msg: string) => {
-            currentMsg = msg
-            const rawMenu = dq(BILI_SELECTORS.danmakuMenu)
-            if (!(rawMenu instanceof HTMLElement)) return
-
-            ensureDanmakuMenuStyles(actions.theme)
-            rawMenu.querySelectorAll(BILI_SELECTORS.danmakuMenuContainer).forEach((container) => {
-                ensureMenuItem(container, 'dm-repeat', '弹幕+1', () => actions.onRepeat(currentMsg))
-                ensureMenuItem(container, 'danmaku-copy', '弹幕复制', () =>
-                    actions.onCopy(currentMsg)
-                )
+    const syncMenuItems = (menu: HTMLElement, target: DanmakuMenuTarget) => {
+        ensureDanmakuMenuStyles(actions.theme)
+        if (!hasExpectedMenuItems(menu, target)) {
+            removeMenuItems(menu)
+            const targetKey = getTargetKey(target)
+            menu.querySelectorAll(BILI_SELECTORS.danmakuMenuContainer).forEach((container) => {
+                if (target.kind === 'text') {
+                    appendMenuItem(container, 'dm-repeat', '弹幕+1', targetKey, () =>
+                        actions.onRepeat(target.msg)
+                    )
+                    appendMenuItem(container, 'danmaku-copy', '弹幕复制', targetKey, () =>
+                        actions.onCopy(target.msg)
+                    )
+                } else {
+                    appendMenuItem(container, 'dm-emotion-repeat', '表情+1', targetKey, () =>
+                        actions.onEmotionRepeat(target.emoticonUnique, target.displayLabel)
+                    )
+                }
             })
-            ensureObserver(rawMenu)
-        },
-        dispose: () => {
-            menuObserver?.disconnect()
-            menuObserver = null
-            if (observedMenu) {
-                removeMenuItems(observedMenu)
-                observedMenu = null
-            }
         }
+        ensureObserver(menu)
+    }
+
+    const clear = () => {
+        showSeq += 1
+        currentTarget = null
+        cancelScheduledSync()
+        const targetMenu = observedMenu ?? dq(BILI_SELECTORS.danmakuMenu)
+        disconnectObserver()
+        if (targetMenu instanceof HTMLElement) {
+            removeMenuItems(targetMenu)
+        }
+    }
+
+    return {
+        show: (target: DanmakuMenuTarget) => {
+            const seq = ++showSeq
+            currentTarget = target
+            hasBeenVisible = false
+            cancelScheduledSync()
+
+            const rawMenu = dq(BILI_SELECTORS.danmakuMenu)
+            if (rawMenu instanceof HTMLElement) {
+                syncMenuItems(rawMenu, target)
+            }
+
+            pendingSyncRaf = window.requestAnimationFrame(() => {
+                pendingSyncRaf = null
+                if (seq !== showSeq || !currentTarget) return
+                const latestMenu = dq(BILI_SELECTORS.danmakuMenu)
+                if (!(latestMenu instanceof HTMLElement)) return
+                if (latestMenu.style.display === 'none') {
+                    removeMenuItems(latestMenu)
+                    currentTarget = null
+                    disconnectObserver()
+                    return
+                }
+                hasBeenVisible = true
+                syncMenuItems(latestMenu, currentTarget)
+            })
+        },
+        clear,
+        dispose: clear
     }
 }
 
