@@ -8,6 +8,9 @@ on:
         paths:
             - src/**
 
+permissions:
+    contents: write
+
 jobs:
     build:
         runs-on: ubuntu-latest
@@ -16,18 +19,25 @@ jobs:
             - name: Checkout
               uses: actions/checkout@v6
 
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v6
+
             - name: Setup Node.js
               uses: actions/setup-node@v6
               with:
                   node-version: 24.x
+                  cache: pnpm
 
             - name: Install Dependencies
-              run: npm install && npm ci
+              run: pnpm install --frozen-lockfile
+
+            - name: Type Check
+              run: pnpm exec vue-tsc -b
 
             - name: Build
               id: build
               run: |
-                  npm run build
+                  pnpm build
                   echo "BUILD_STATUS=success" >> "$GITHUB_OUTPUT"
 
             - name: Organize Files

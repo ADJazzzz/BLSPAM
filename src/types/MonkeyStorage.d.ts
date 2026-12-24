@@ -2,7 +2,7 @@ type SpamerMode = 'TextSpam' | 'EmotionSpam' | 'Favorites'
 
 interface modulesConfig {
     TextSpam: {
-        msg: string
+        msgByRoom: Record<string, string>
         timeinterval: number
         timeintervalMax: number
         randomize: boolean
@@ -23,12 +23,21 @@ interface modulesConfig {
         favoritesTabsValue: number
         favoritesTabPanels: favoritesTabPanels[]
         enabledOrder: number[]
+        timelimit: number
+    }
+
+    QuickSend: {
+        itemsByRoom: Record<string, QuickSendEntry[]>
     }
 
     setting: {
         saveSpamerStatus: {
             enable: boolean
             saveSpamerStatusList: saveSpamerStatusListItem[]
+        }
+        sendCoordinator: {
+            enable: boolean
+            minInterval: number
         }
         autoCheckUpdate: {
             enable: boolean
@@ -61,6 +70,8 @@ type roomInfoItem = {
     roomid: number
     statusText: string
     updateTime: number
+    runningModes?: SpamerMode[]
+    tabCount?: number
 }
 
 type favoritesTabPanels = {
@@ -74,6 +85,18 @@ type favoritesTabPanels = {
     randomize: boolean
 }
 
-type menuIndex = 'TextView' | 'EmotionView' | 'FavoritesView' | 'SettingView'
+type QuickSendEntry =
+    { kind: 'favorite'; panelKey: number } | { kind: 'emotion'; emoticonUnique: string }
 
-export { modulesConfig, uiConfig, menuIndex, roomInfoItem, SpamerMode }
+type menuIndex =
+    'TextView' | 'EmotionView' | 'FavoritesView' | 'QuickSendView' | 'RoomsView' | 'SettingView'
+
+export {
+    modulesConfig,
+    uiConfig,
+    menuIndex,
+    roomInfoItem,
+    SpamerMode,
+    favoritesTabPanels,
+    QuickSendEntry
+}

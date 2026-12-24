@@ -1,5 +1,5 @@
 import { biliApi } from '@/modules/biliApi'
-import { useBiliStore } from '@/stores/useBiliStore'
+import { normalizePositiveId, useBiliStore } from '@/stores/useBiliStore'
 import { unsafeWindow } from '$'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { BiliAPIMethods, BiliAPIResponse } from '@/types'
@@ -14,12 +14,22 @@ class UserInfo extends BaseModule {
     private api: Pick<BiliAPIMethods, 'nav' | 'getEmoticons' | 'getInfoByUser' | 'masterInfo'>
     private getBiliStore: () => ReturnType<typeof useBiliStore>
     private fetchWindowBiliLive: () => Promise<Window['BilibiliLive']>
+    private runGeneration = 0
+    private cancelWindowBiliLivePoll: (() => void) | null = null
 
     constructor(moduleName: string, deps: UserInfoDeps = {}) {
         super(moduleName, deps)
         this.api = deps.api ?? biliApi
         this.getBiliStore = () => deps.biliStore ?? useBiliStore()
         this.fetchWindowBiliLive = deps.getWindowBiliLive ?? (() => this.getWindowBiliLive())
+    }
+
+    private cancelPendingWindowBiliLivePoll(): void {
+        if (this.cancelWindowBiliLivePoll) {
+            const cancel = this.cancelWindowBiliLivePoll
+            this.cancelWindowBiliLivePoll = null
+            cancel()
+        }
     }
 
     private async getLoginInfo() {
@@ -39,30 +49,71 @@ class UserInfo extends BaseModule {
     }
 
     private getWindowBiliLive(): Promise<Window['BilibiliLive']> {
+        this.cancelPendingWindowBiliLivePoll()
+
         return new Promise((resolve, reject) => {
-            const timer = setInterval(() => {
-                const windowBiliLive = unsafeWindow.BilibiliLive
-                if (windowBiliLive) {
+            let timer: ReturnType<typeof setInterval> | null = null
+            let timeout: ReturnType<typeof setTimeout> | null = null
+            let settled = false
+
+            const cleanup = () => {
+                if (timer !== null) {
                     clearInterval(timer)
-                    clearTimeout(timeout)
-                    this.logger.log('windowBiliLive', windowBiliLive)
-                    resolve(windowBiliLive)
+                    timer = null
                 }
+                if (timeout !== null) {
+                    clearTimeout(timeout)
+                    timeout = null
+                }
+                if (this.cancelWindowBiliLivePoll === cancel) {
+                    this.cancelWindowBiliLivePoll = null
+                }
+            }
+
+            const cancel = () => {
+                if (settled) return
+                settled = true
+                cleanup()
+                reject(new Error('获取 BilibiliLive 已取消'))
+            }
+
+            const tryResolve = (): boolean => {
+                const windowBiliLive = unsafeWindow.BilibiliLive
+                const roomID = normalizePositiveId(windowBiliLive?.ROOMID)
+                const anchorUid = normalizePositiveId(windowBiliLive?.ANCHOR_UID)
+                if (windowBiliLive && roomID !== null && anchorUid !== null) {
+                    settled = true
+                    cleanup()
+                    const snapshot: Window['BilibiliLive'] = {
+                        ...windowBiliLive,
+                        ROOMID: roomID,
+                        ANCHOR_UID: anchorUid
+                    }
+                    this.logger.log('windowBiliLive', snapshot)
+                    resolve(snapshot)
+                    return true
+                }
+                return false
+            }
+
+            if (tryResolve()) return
+
+            this.cancelWindowBiliLivePoll = cancel
+
+            timer = setInterval(() => {
+                tryResolve()
             }, 200)
 
-            const timeout = setTimeout(() => {
-                clearInterval(timer)
+            timeout = setTimeout(() => {
+                if (settled) return
+                settled = true
+                cleanup()
                 reject(new Error('获取 BilibiliLive 超时'))
             }, 10000)
         })
     }
 
-    private async getEmotionData() {
-        const roomID = this.getBiliStore().BilibiliLive?.ROOMID
-        if (!roomID) {
-            this.logger.error('获取用户信息出错', 'roomID 不存在')
-            return Promise.reject('roomID 不存在')
-        }
+    private async getEmotionData(roomID: number) {
         const EmotionData: BiliAPIResponse.GetEmoticons.EmoticonPackage[] = []
         try {
             const response = await this.api.getEmoticons('pc', roomID)
@@ -80,12 +131,7 @@ class UserInfo extends BaseModule {
         }
     }
 
-    private async getInfoByUser() {
-        const roomID = this.getBiliStore().BilibiliLive?.ROOMID
-        if (!roomID) {
-            this.logger.error('获取用户信息出错', 'roomID 不存在')
-            return Promise.reject('roomID 不存在')
-        }
+    private async getInfoByUser(roomID: number) {
         try {
             const response = await this.api.getInfoByUser(roomID)
             if (response.code === 0) {
@@ -101,12 +147,7 @@ class UserInfo extends BaseModule {
         }
     }
 
-    private async getMasterInfo() {
-        const uid = this.getBiliStore().BilibiliLive?.ANCHOR_UID
-        if (!uid) {
-            this.logger.error('获取主播信息出错', 'uid 不存在')
-            return Promise.reject('uid 不存在')
-        }
+    private async getMasterInfo(uid: number) {
         try {
             const response = await this.api.masterInfo(uid)
             if (response.code === 0) {
@@ -124,20 +165,68 @@ class UserInfo extends BaseModule {
     }
 
     public async run(): Promise<void> {
+        const currentRun = ++this.runGeneration
+        this.cancelPendingWindowBiliLivePoll()
+
         const biliStore = this.getBiliStore()
-        biliStore.BilibiliLive = await this.fetchWindowBiliLive()
-        if (biliStore.BilibiliLive) {
-            const [emotionData, loginInfo, infoByuser, masterInfo] = await Promise.all([
-                this.getEmotionData(),
-                this.getLoginInfo(),
-                this.getInfoByUser(),
-                this.getMasterInfo()
-            ])
-            biliStore.emotionData = emotionData
-            biliStore.loginInfo = loginInfo
-            biliStore.infoByuser = infoByuser
-            biliStore.masterInfo = masterInfo
+        let windowBiliLive: Window['BilibiliLive'] | null
+        try {
+            windowBiliLive = await this.fetchWindowBiliLive()
+        } catch (error) {
+            if (currentRun !== this.runGeneration) return
+            throw error
         }
+
+        if (currentRun !== this.runGeneration) return
+        if (!windowBiliLive) {
+            this.logger.error('获取 BilibiliLive 出错', 'BilibiliLive 不存在')
+            return Promise.reject('BilibiliLive 不存在')
+        }
+
+        const roomID = normalizePositiveId(windowBiliLive.ROOMID)
+        if (roomID === null) {
+            this.logger.error('获取用户信息出错', 'roomID 不存在')
+            return Promise.reject('roomID 不存在')
+        }
+
+        const uid = normalizePositiveId(windowBiliLive.ANCHOR_UID)
+        if (uid === null) {
+            this.logger.error('获取主播信息出错', 'uid 不存在')
+            return Promise.reject('uid 不存在')
+        }
+
+        const biliLiveSnapshot: Window['BilibiliLive'] = {
+            ...windowBiliLive,
+            ROOMID: roomID,
+            ANCHOR_UID: uid
+        }
+
+        let results: [
+            BiliAPIResponse.GetEmoticons.EmoticonPackage[],
+            BiliAPIResponse.Nav.Data,
+            BiliAPIResponse.GetInfoByUser.Data,
+            BiliAPIResponse.MasterInfo.Data
+        ]
+        try {
+            results = await Promise.all([
+                this.getEmotionData(roomID),
+                this.getLoginInfo(),
+                this.getInfoByUser(roomID),
+                this.getMasterInfo(uid)
+            ])
+        } catch (error) {
+            if (currentRun !== this.runGeneration) return
+            throw error
+        }
+
+        if (currentRun !== this.runGeneration) return
+
+        const [emotionData, loginInfo, infoByuser, masterInfo] = results
+        biliStore.BilibiliLive = biliLiveSnapshot
+        biliStore.emotionData = emotionData
+        biliStore.loginInfo = loginInfo
+        biliStore.infoByuser = infoByuser
+        biliStore.masterInfo = masterInfo
     }
 }
 

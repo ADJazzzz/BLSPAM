@@ -1,13 +1,22 @@
+import { getRoomTextMsg } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
 import type { NotifyResolver } from '@/modules/sendWithFeedback'
+import { clampTextInterval } from '@/utils/danmaku'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import { SpamScheduler, formatTime, resolveIntervalDelay } from './spamScheduler'
+import {
+    SpamScheduler,
+    formatTime,
+    resolveIntervalDelay,
+    type SendCoordinatorLike
+} from './spamScheduler'
 import { sendTextDanmaku, splitAndSliceDanmaku, type TextDanmakuApi } from './textDanmakuHelper'
 
 export interface TextSpamerDeps extends BaseModuleDeps {
     api?: TextDanmakuApi
     notify?: NotifyResolver
     getRoomId?: () => number | undefined
+    getMaxDanmakuLength?: () => number | undefined
+    coordinator?: SendCoordinatorLike | null
 }
 
 class TextSpamer extends BaseModule {
@@ -16,12 +25,17 @@ class TextSpamer extends BaseModule {
     private api?: TextDanmakuApi
     private notify?: NotifyResolver
     private getRoomId: () => number | undefined
+    private getMaxDanmakuLength: () => number | undefined
+    private coordinator: SendCoordinatorLike | null
 
     constructor(moduleName: string, deps: TextSpamerDeps = {}) {
         super(moduleName, deps)
         this.api = deps.api
         this.notify = deps.notify
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
+        this.getMaxDanmakuLength =
+            deps.getMaxDanmakuLength ?? (() => useBiliStore().infoByuser?.property.danmu.length)
+        this.coordinator = deps.coordinator ?? null
     }
 
     public start(): void {
@@ -32,7 +46,19 @@ class TextSpamer extends BaseModule {
             return
         }
 
-        const msgs = splitAndSliceDanmaku(this.textConfig.msg, this.textConfig.textinterval)
+        const maxDanmakuLength = this.getMaxDanmakuLength()
+        const effectiveTextInterval = clampTextInterval(
+            this.textConfig.textinterval,
+            maxDanmakuLength
+        )
+        if (effectiveTextInterval < this.textConfig.textinterval) {
+            this.logger.warn(
+                `当前房间弹幕上限为 ${maxDanmakuLength} 字，数量间隔已由 ${this.textConfig.textinterval} 自动限制为 ${effectiveTextInterval}`
+            )
+        }
+
+        const roomMsg = getRoomTextMsg(this.textConfig, roomid)
+        const msgs = splitAndSliceDanmaku(roomMsg, effectiveTextInterval)
         if (msgs.length === 0) {
             this.moduleStore.runningState.TextSpam = false
             this.logger.warn('文字独轮车发送内容为空，已跳过启动')
@@ -57,7 +83,10 @@ class TextSpamer extends BaseModule {
             },
             getDelayMs: () => resolveIntervalDelay(timeinterval, timeintervalMax, randomize),
             timeLimitMs: formatTime(timelimit),
-            onTimeLimit: () => this.stop()
+            coordinator: this.coordinator,
+            onTimeLimit: () => {
+                this.stop()
+            }
         })
     }
 

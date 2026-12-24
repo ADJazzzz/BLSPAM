@@ -18,10 +18,10 @@ import {
     NTimelineItem
 } from 'naive-ui'
 import _ from 'lodash'
-import { useModuleStore } from '@/stores/useModuleStore'
+import { setRoomTextMsg, useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { getDanmakuLength } from '@/utils/danmaku'
+import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
 import { validateIntervalConfig } from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
@@ -40,59 +40,51 @@ const handleTabsAdd = () => {
     if (moduleStore.runningState.Favorites) {
         message.error('停车后才能添加')
     } else {
-        const newKey =
-            Math.max(
-                ...moduleStore.moduleConfig.Favorites.favoritesTabPanels.map((panels) => panels.key)
-            ) + 1
-        const newName =
-            Math.max(
-                ...moduleStore.moduleConfig.Favorites.favoritesTabPanels.map(
-                    (panels) => panels.name
-                )
-            ) + 1
-        moduleStore.moduleConfig.Favorites.favoritesTabPanels.push({
-            key: newKey,
-            name: newName,
-            tab: '',
-            msg: '',
-            enabled: false,
-            timeinterval: 5,
-            timeintervalMax: 5,
-            randomize: false
-        })
-        moduleStore.moduleConfig.Favorites.favoritesTabsValue = newName
+        moduleStore.addFavoritePanel()
     }
 }
 const handleTabsClose = (name: number) => {
     if (moduleStore.runningState.Favorites) {
         message.error('停车后才能删除')
     } else {
-        dialog.warning({
+        dialog.error({
             title: '删除',
             content: '确定要删除吗？',
             positiveText: '确定',
             negativeText: '再想想',
+            positiveButtonProps: {
+                round: true
+            },
+            negativeButtonProps: {
+                round: true
+            },
             onPositiveClick: () => {
-                const panel = _.find(moduleStore.moduleConfig.Favorites.favoritesTabPanels, {
-                    name
-                })
-                if (panel) {
-                    _.remove(
-                        moduleStore.moduleConfig.Favorites.enabledOrder,
-                        (k) => k === panel.key
-                    )
-                }
-                _.remove(moduleStore.moduleConfig.Favorites.favoritesTabPanels, { name })
-                moduleStore.moduleConfig.Favorites.favoritesTabsValue = name - 1
+                moduleStore.removeFavoritePanel(name)
             }
         })
     }
 }
+const rules = {
+    timelimit: {
+        required: true,
+        message: '输入一个大于等于0的数字',
+        trigger: ['input', 'blur'],
+        validator: () => {
+            return moduleStore.moduleConfig.Favorites.timelimit !== null
+        }
+    }
+}
+
 const handleStartSpamer = () => {
     const enabledPanels = enabledPanelsInOrder.value
 
     if (enabledPanels.length === 0) {
         message.error('没有加入序列的弹幕组')
+        return
+    }
+
+    if (moduleStore.moduleConfig.Favorites.timelimit === null) {
+        message.error('没参数你车什么?')
         return
     }
 
@@ -112,26 +104,28 @@ const handleStartSpamer = () => {
         return
     }
 
+    const maxDanmakuLength = biliStore.infoByuser?.property.danmu.length
+    const configuredInterval = moduleStore.moduleConfig.TextSpam.textinterval
+    if (
+        typeof maxDanmakuLength === 'number' &&
+        maxDanmakuLength >= 1 &&
+        configuredInterval !== null &&
+        configuredInterval > maxDanmakuLength
+    ) {
+        const effectiveInterval = clampTextInterval(configuredInterval, maxDanmakuLength)
+        message.warning(
+            `当前房间弹幕上限为 ${maxDanmakuLength} 字，本次将按 ${effectiveInterval} 字切分发送`
+        )
+    }
+
     uiStore.uiConfig.isShowPanel = false
     moduleStore.startSpamer('Favorites')
-    moduleStore.updateSaveSpamerStatusList(
-        biliStore.currentRoomId ?? undefined,
-        'Favorites',
-        true,
-        biliStore.masterInfo?.info?.uname
-    )
 }
 const handleStopSpamer = () => {
     moduleStore.stopSpamer('Favorites')
-    moduleStore.updateSaveSpamerStatusList(biliStore.currentRoomId ?? undefined, 'Favorites', false)
 }
 const handleEnableToggle = (value: boolean, key: number) => {
-    const order = moduleStore.moduleConfig.Favorites.enabledOrder
-    if (value) {
-        if (!order.includes(key)) order.push(key)
-    } else {
-        _.remove(order, (k) => k === key)
-    }
+    moduleStore.setFavoritePanelEnabled(key, value)
 }
 
 const enabledPanelsInOrder = computed(() => {
@@ -148,10 +142,7 @@ const getTimelineColor = (key: number) => {
 }
 
 const handleClearAllSequence = () => {
-    moduleStore.moduleConfig.Favorites.favoritesTabPanels.forEach((p) => {
-        p.enabled = false
-    })
-    moduleStore.moduleConfig.Favorites.enabledOrder = []
+    moduleStore.clearFavoriteSequence()
 }
 
 const handleSendToText = () => {
@@ -161,7 +152,15 @@ const handleSendToText = () => {
     )
     if (currentPanel) {
         if (!_.isEmpty(currentPanel.msg)) {
-            moduleStore.moduleConfig.TextSpam.msg = currentPanel.msg
+            if (biliStore.currentRoomId === null) {
+                message.error('未获取到当前房间信息')
+                return
+            }
+            setRoomTextMsg(
+                moduleStore.moduleConfig.TextSpam,
+                biliStore.currentRoomId,
+                currentPanel.msg
+            )
             uiStore.uiConfig.activeMenuIndex = 'TextView'
         } else {
             message.error('没有内容发什么')
@@ -173,7 +172,7 @@ const handleSendToText = () => {
 </script>
 
 <template>
-    <n-form :disabled="moduleStore.runningState.Favorites">
+    <n-form :rules="rules" :disabled="moduleStore.runningState.Favorites">
         <n-page-header
             subtitle="收藏夹：这是一个收藏夹，当然你也可以车收藏夹😊"
             style="margin-bottom: 10px"
@@ -334,17 +333,46 @@ const handleSendToText = () => {
                 </n-tab-pane>
             </n-tabs>
         </n-form-item>
-        <n-flex justify="end" style="margin-top: 10px" v-if="!moduleStore.runningState.Favorites">
-            <n-button round type="info" @click="handleSendToText">发送到文字独轮车</n-button>
-            <n-button round type="warning" :focusable="false" @click="handleClearAllSequence"
-                >清除序列</n-button
-            >
-            <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
-            <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
-        </n-flex>
-        <n-flex justify="end" style="margin-top: 10px" v-if="moduleStore.runningState.Favorites">
-            <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
-            <n-button round type="error" @click="handleStopSpamer">停车</n-button>
+        <n-flex justify="space-between" align="start" style="margin-top: 12px">
+            <n-form-item label="时间限制" path="timelimit" label-placement="left">
+                <n-popover trigger="hover" placement="top">
+                    <template #trigger>
+                        <n-input-number
+                            clearable
+                            :show-button="false"
+                            v-model:value="moduleStore.moduleConfig.Favorites.timelimit"
+                            placeholder="默认0"
+                            min="0"
+                            :precision="0"
+                            style="width: 140px"
+                        >
+                            <template #suffix> 秒 </template>
+                        </n-input-number>
+                    </template>
+                    <span>设定一个时间，计时完成后自动停止，单位为秒，0为关闭该功能</span>
+                </n-popover>
+            </n-form-item>
+            <n-flex justify="end" v-if="!moduleStore.runningState.Favorites">
+                <n-button round secondary type="info" @click="handleSendToText">
+                    发送到文字独轮车
+                </n-button>
+                <n-button
+                    round
+                    secondary
+                    type="error"
+                    :focusable="false"
+                    :disabled="enabledPanelsInOrder.length === 0"
+                    @click="handleClearAllSequence"
+                >
+                    清除序列
+                </n-button>
+                <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
+                <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
+            </n-flex>
+            <n-flex justify="end" v-if="moduleStore.runningState.Favorites">
+                <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
+                <n-button round type="error" @click="handleStopSpamer">停车</n-button>
+            </n-flex>
         </n-flex>
     </n-form>
 </template>

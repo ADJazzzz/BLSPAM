@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NPageHeader, NFlex, NSwitch, NButton, NText } from 'naive-ui'
+import { NPageHeader, NFlex, NSwitch, NButton, NText, NInputNumber } from 'naive-ui'
 import InfoDialog from './helpInfoDialog.vue'
 import { useModuleStore } from '@/stores/useModuleStore'
+import {
+    MAX_SEND_INTERVAL_SEC,
+    MIN_SEND_INTERVAL_SEC,
+    normalizeMinSendIntervalSec
+} from '@/utils/ui/intervalValidation'
 
 const moduleStore = useModuleStore()
 
@@ -18,11 +23,13 @@ const showSavedRooms = computed(() => {
 })
 
 const handleRemoveRoom = (roomid: number) => {
-    const list = moduleStore.moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
-    const index = list.findIndex((item) => item.roomid === roomid)
-    if (index !== -1) {
-        list.splice(index, 1)
-    }
+    moduleStore.removeSaveSpamerStatusRoom(roomid)
+}
+
+const handleSendCoordinatorIntervalBlur = () => {
+    moduleStore.moduleConfig.setting.sendCoordinator.minInterval = normalizeMinSendIntervalSec(
+        moduleStore.moduleConfig.setting.sendCoordinator.minInterval
+    )
 }
 
 const handleDanmakuModeChange = () => {
@@ -59,6 +66,28 @@ const handleDanmakuModeChange = () => {
                 {{ entry.uname }}({{ entry.roomid }})
                 {{ entry.modules.map((m) => moduleStore.getSpamerModeLabel(m)).join('、') }}
             </n-button>
+        </n-flex>
+        <n-flex align="center" :wrap="true"
+            ><n-switch
+                v-model:value="moduleStore.moduleConfig.setting.sendCoordinator.enable"
+            />全局最小发送间隔协调<InfoDialog id="SettingView.sendCoordinator" />
+            <template v-if="moduleStore.moduleConfig.setting.sendCoordinator.enable">
+                <n-text depth="3" style="font-size: 12px">最小间隔</n-text>
+                <n-input-number
+                    v-model:value="moduleStore.moduleConfig.setting.sendCoordinator.minInterval"
+                    size="small"
+                    :show-button="false"
+                    :min="MIN_SEND_INTERVAL_SEC"
+                    :max="MAX_SEND_INTERVAL_SEC"
+                    :step="0.5"
+                    :precision="1"
+                    placeholder="默认2"
+                    style="width: 96px"
+                    @blur="handleSendCoordinatorIntervalBlur"
+                >
+                    <template #suffix> 秒 </template>
+                </n-input-number>
+            </template>
         </n-flex>
         <n-flex align="center"
             ><n-switch

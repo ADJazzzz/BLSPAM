@@ -19,6 +19,19 @@ export function resolveIntervalDelay(
     return randomize ? getRandomInterval(minMs, maxMs) : minMs
 }
 
+export interface ScheduledSendHandle {
+    promise: Promise<boolean>
+    cancel: () => void
+}
+
+export interface SendCoordinatorLike {
+    isEnabled?: () => boolean
+    enqueue: (options: {
+        isActive: () => boolean
+        task: () => Promise<void> | void
+    }) => ScheduledSendHandle
+}
+
 export interface SpamScheduleOptions {
     isActive: () => boolean
     task: () => Promise<void> | void
@@ -26,11 +39,13 @@ export interface SpamScheduleOptions {
     initialDelayMs?: number
     timeLimitMs?: number
     onTimeLimit?: () => void
+    coordinator?: SendCoordinatorLike | null
 }
 
 export class SpamScheduler {
     private timeoutId: NodeJS.Timeout | null = null
     private timeLimitId: NodeJS.Timeout | null = null
+    private cancelQueuedSend: (() => void) | null = null
     private generation = 0
 
     public clearTimers(): void {
@@ -41,6 +56,11 @@ export class SpamScheduler {
         if (this.timeLimitId) {
             clearTimeout(this.timeLimitId)
             this.timeLimitId = null
+        }
+        if (this.cancelQueuedSend) {
+            const cancel = this.cancelQueuedSend
+            this.cancelQueuedSend = null
+            cancel()
         }
     }
 
@@ -60,7 +80,22 @@ export class SpamScheduler {
                 return
             }
 
-            await options.task()
+            if (options.coordinator) {
+                const handle = options.coordinator.enqueue({
+                    isActive: () => runGeneration === this.generation && options.isActive(),
+                    task: options.task
+                })
+                this.cancelQueuedSend = handle.cancel
+                const executed = await handle.promise
+                if (this.cancelQueuedSend === handle.cancel) {
+                    this.cancelQueuedSend = null
+                }
+                if (!executed) {
+                    return
+                }
+            } else {
+                await options.task()
+            }
 
             if (runGeneration !== this.generation) return
             if (!options.isActive()) {

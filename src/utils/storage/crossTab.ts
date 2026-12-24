@@ -1,0 +1,47 @@
+export function createTabId(prefix: string = 'tab'): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `${prefix}-${crypto.randomUUID()}`
+    }
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+export interface PageLifecycleHandlers {
+    onExit: () => void
+    onRestore?: () => void
+}
+
+export interface PageLifecycleTarget {
+    addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void
+    removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void
+}
+
+export function addPageLifecycleListener(
+    handlers: PageLifecycleHandlers,
+    target: PageLifecycleTarget = window
+): () => void {
+    let exited = false
+    let disposed = false
+
+    const handlePageHide = () => {
+        if (disposed || exited) return
+        exited = true
+        handlers.onExit()
+    }
+
+    const handlePageShow = (event: Event) => {
+        if (disposed || !exited) return
+        if (!(event as PageTransitionEvent).persisted) return
+        exited = false
+        handlers.onRestore?.()
+    }
+
+    target.addEventListener('pagehide', handlePageHide)
+    target.addEventListener('pageshow', handlePageShow)
+
+    return () => {
+        if (disposed) return
+        disposed = true
+        target.removeEventListener('pagehide', handlePageHide)
+        target.removeEventListener('pageshow', handlePageShow)
+    }
+}

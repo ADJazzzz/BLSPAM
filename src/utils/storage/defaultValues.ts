@@ -14,7 +14,7 @@ export default {
     },
     modules: {
         TextSpam: {
-            msg: '车',
+            msgByRoom: {},
             timeinterval: 5,
             timeintervalMax: 5,
             randomize: false,
@@ -43,12 +43,20 @@ export default {
                     randomize: false
                 }
             ],
-            enabledOrder: []
+            enabledOrder: [],
+            timelimit: 0
+        },
+        QuickSend: {
+            itemsByRoom: {}
         },
         setting: {
             saveSpamerStatus: {
                 enable: false,
                 saveSpamerStatusList: []
+            },
+            sendCoordinator: {
+                enable: true,
+                minInterval: 2
             },
             autoCheckUpdate: {
                 enable: true

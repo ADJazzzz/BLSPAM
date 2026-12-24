@@ -1,0 +1,581 @@
+import _ from 'lodash'
+import { watch, type WatchStopHandle } from 'vue'
+import type { modulesConfig, QuickSendEntry, SpamerMode } from '@/types'
+import defaultValues from './defaultValues'
+import { getDefaultStorageAdapter, STORAGE_KEYS, type StorageAdapter } from './gmChannel'
+
+type SaveSpamerStatusListItem =
+    modulesConfig['setting']['saveSpamerStatus']['saveSpamerStatusList'][number]
+
+export type CoreModulesConfig = Record<string, any>
+export type SendCoordinatorSettings = modulesConfig['setting']['sendCoordinator']
+
+type SplitDomainKind = 'plainObject' | 'saveSpamerStatusList'
+
+interface SplitDomainSpec {
+    key: string
+    path: readonly string[]
+    kind: SplitDomainKind
+    normalize: (raw: unknown) => unknown
+}
+
+const SPLIT_DOMAIN_SPECS: readonly SplitDomainSpec[] = [
+    {
+        key: STORAGE_KEYS.textSpamMsgByRoom,
+        path: ['TextSpam', 'msgByRoom'],
+        kind: 'plainObject',
+        normalize: (raw) => normalizeDict<string>(raw)
+    },
+    {
+        key: STORAGE_KEYS.emotionSpamMsgByRoom,
+        path: ['EmotionSpam', 'msgByRoom'],
+        kind: 'plainObject',
+        normalize: (raw) => normalizeDict<string[]>(raw)
+    },
+    {
+        key: STORAGE_KEYS.quickSendItemsByRoom,
+        path: ['QuickSend', 'itemsByRoom'],
+        kind: 'plainObject',
+        normalize: (raw) => normalizeDict<QuickSendEntry[]>(raw)
+    },
+    {
+        key: STORAGE_KEYS.sendCoordinatorConfig,
+        path: ['setting', 'sendCoordinator'],
+        kind: 'plainObject',
+        normalize: normalizeSendCoordinator
+    },
+    {
+        key: STORAGE_KEYS.saveSpamerStatusList,
+        path: ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
+        kind: 'saveSpamerStatusList',
+        normalize: normalizeSaveSpamerStatusList
+    }
+]
+
+const SPLIT_PATH_KEYS = new Set<string>(SPLIT_DOMAIN_SPECS.map((spec) => spec.path.join('.')))
+const SPLIT_ANCESTOR_PATHS = new Set<string>()
+for (const spec of SPLIT_DOMAIN_SPECS) {
+    for (let i = 1; i < spec.path.length; i++) {
+        SPLIT_ANCESTOR_PATHS.add(spec.path.slice(0, i).join('.'))
+    }
+}
+
+export function mergeConfigs(currentConfigItem: any, defaultConfigItem: any): any {
+    const cleanConfig = _.pick(currentConfigItem, Object.keys(defaultConfigItem))
+    const result: Record<string, any> = {}
+
+    Object.keys(defaultConfigItem).forEach((key) => {
+        if (_.isPlainObject(defaultConfigItem[key])) {
+            if (Object.keys(defaultConfigItem[key]).length === 0) {
+                result[key] = _.isPlainObject(currentConfigItem?.[key])
+                    ? _.cloneDeep(currentConfigItem[key])
+                    : {}
+                return
+            }
+            result[key] = mergeConfigs(cleanConfig[key], defaultConfigItem[key])
+        } else {
+            result[key] =
+                cleanConfig[key] !== undefined
+                    ? _.cloneDeep(cleanConfig[key])
+                    : _.cloneDeep(defaultConfigItem[key])
+        }
+    })
+
+    return _.omitBy(result, _.isUndefined)
+}
+
+function normalizeDict<T>(raw: unknown): Record<string, T> {
+    return _.isPlainObject(raw) ? (_.cloneDeep(raw) as Record<string, T>) : {}
+}
+
+function normalizeSaveSpamerStatusList(raw: unknown): SaveSpamerStatusListItem[] {
+    if (!Array.isArray(raw)) return []
+    return _.cloneDeep(raw) as SaveSpamerStatusListItem[]
+}
+
+function normalizeSendCoordinator(raw: unknown): SendCoordinatorSettings {
+    return mergeConfigs(
+        raw,
+        defaultValues.modules.setting.sendCoordinator
+    ) as SendCoordinatorSettings
+}
+
+function cloneCoreWithoutSplitPaths(source: Record<string, any>, prefix = ''): CoreModulesConfig {
+    const result: Record<string, any> = {}
+    for (const key of Object.keys(source)) {
+        const fullPath = prefix ? `${prefix}.${key}` : key
+        if (SPLIT_PATH_KEYS.has(fullPath)) continue
+        const value = source[key]
+        if (SPLIT_ANCESTOR_PATHS.has(fullPath) && _.isPlainObject(value)) {
+            const child = cloneCoreWithoutSplitPaths(value, fullPath)
+            if (Object.keys(child).length > 0) {
+                result[key] = child
+            }
+            continue
+        }
+        result[key] = _.cloneDeep(value)
+    }
+    return result
+}
+
+function getCoreDefaults(): CoreModulesConfig {
+    return cloneCoreWithoutSplitPaths(defaultValues.modules as Record<string, any>)
+}
+
+function normalizeCoreModules(raw: unknown): CoreModulesConfig {
+    return mergeConfigs(raw, getCoreDefaults()) as CoreModulesConfig
+}
+
+function extractCoreModules(config: modulesConfig): CoreModulesConfig {
+    return cloneCoreWithoutSplitPaths(config as Record<string, any>)
+}
+
+export function applyPlainObjectDiff3Way<T extends Record<string, any>>(
+    target: T,
+    base: Record<string, any>,
+    local: Record<string, any>
+): T {
+    const next = _.cloneDeep(target) as Record<string, any>
+    const keys = new Set([...Object.keys(base), ...Object.keys(local)])
+
+    for (const key of keys) {
+        const inBase = Object.prototype.hasOwnProperty.call(base, key)
+        const inLocal = Object.prototype.hasOwnProperty.call(local, key)
+        const baseVal = inBase ? base[key] : undefined
+        const localVal = inLocal ? local[key] : undefined
+
+        if (inBase === inLocal && _.isEqual(localVal, baseVal)) {
+            continue
+        }
+
+        if (!inLocal) {
+            delete next[key]
+            continue
+        }
+
+        if (_.isPlainObject(localVal) && _.isPlainObject(baseVal) && _.isPlainObject(next[key])) {
+            next[key] = applyPlainObjectDiff3Way(next[key], baseVal, localVal)
+        } else {
+            next[key] = _.cloneDeep(localVal)
+        }
+    }
+
+    return next as T
+}
+
+export function hasObjectDiff(base: Record<string, any>, local: Record<string, any>): boolean {
+    const keys = new Set([...Object.keys(base), ...Object.keys(local)])
+    for (const key of keys) {
+        const inBase = Object.prototype.hasOwnProperty.call(base, key)
+        const inLocal = Object.prototype.hasOwnProperty.call(local, key)
+        if (inBase !== inLocal || !_.isEqual(local[key], base[key])) {
+            return true
+        }
+    }
+    return false
+}
+
+export function applySaveSpamerStatusListDiff3Way(
+    target: readonly SaveSpamerStatusListItem[],
+    base: readonly SaveSpamerStatusListItem[],
+    local: readonly SaveSpamerStatusListItem[]
+): SaveSpamerStatusListItem[] {
+    const next = _.cloneDeep([...target])
+    const baseMap = new Map<number, SaveSpamerStatusListItem>(
+        base.map((item) => [item.roomid, item])
+    )
+    const localMap = new Map<number, SaveSpamerStatusListItem>(
+        local.map((item) => [item.roomid, item])
+    )
+    const roomIds = new Set<number>([...baseMap.keys(), ...localMap.keys()])
+
+    for (const roomid of roomIds) {
+        const baseItem = baseMap.get(roomid)
+        const localItem = localMap.get(roomid)
+
+        if (_.isEqual(baseItem, localItem)) {
+            continue
+        }
+
+        const targetIdx = next.findIndex((item) => item.roomid === roomid)
+
+        if (!localItem) {
+            if (targetIdx !== -1) {
+                next.splice(targetIdx, 1)
+            }
+            continue
+        }
+
+        if (!baseItem) {
+            if (targetIdx !== -1) {
+                next[targetIdx] = _.cloneDeep(localItem)
+            } else {
+                next.push(_.cloneDeep(localItem))
+            }
+            continue
+        }
+
+        if (targetIdx === -1) {
+            next.push(_.cloneDeep(localItem))
+            continue
+        }
+
+        const targetItem = next[targetIdx]
+        const baseModes = new Set<SpamerMode>(baseItem.modules)
+        const localModes = new Set<SpamerMode>(localItem.modules)
+        const mergedModes = new Set<SpamerMode>(targetItem.modules)
+
+        for (const mode of localModes) {
+            if (!baseModes.has(mode)) {
+                mergedModes.add(mode)
+            }
+        }
+        for (const mode of baseModes) {
+            if (!localModes.has(mode)) {
+                mergedModes.delete(mode)
+            }
+        }
+
+        if (mergedModes.size === 0) {
+            next.splice(targetIdx, 1)
+            continue
+        }
+
+        next[targetIdx] = {
+            ...targetItem,
+            uname: localItem.uname !== baseItem.uname ? localItem.uname : targetItem.uname,
+            modules: Array.from(mergedModes)
+        }
+    }
+
+    return next
+}
+
+function syncReactiveObjectInPlace(
+    target: Record<string, any>,
+    next: Record<string, any>,
+    options?: { respectSplitPaths?: boolean; prefix?: string }
+): void {
+    const respectSplitPaths = options?.respectSplitPaths ?? false
+    const prefix = options?.prefix ?? ''
+
+    for (const key of Object.keys(target)) {
+        const fullPath = prefix ? `${prefix}.${key}` : key
+        if (respectSplitPaths && SPLIT_PATH_KEYS.has(fullPath)) continue
+        if (
+            respectSplitPaths &&
+            SPLIT_ANCESTOR_PATHS.has(fullPath) &&
+            _.isPlainObject(target[key])
+        ) {
+            if (!Object.prototype.hasOwnProperty.call(next, key)) {
+                syncReactiveObjectInPlace(
+                    target[key],
+                    {},
+                    { respectSplitPaths: true, prefix: fullPath }
+                )
+            }
+            continue
+        }
+        if (!Object.prototype.hasOwnProperty.call(next, key)) {
+            delete target[key]
+        }
+    }
+    for (const key of Object.keys(next)) {
+        const fullPath = prefix ? `${prefix}.${key}` : key
+        if (respectSplitPaths && SPLIT_PATH_KEYS.has(fullPath)) continue
+        const nextVal = next[key]
+        const curVal = target[key]
+        if (_.isPlainObject(curVal) && _.isPlainObject(nextVal)) {
+            syncReactiveObjectInPlace(curVal, nextVal, { respectSplitPaths, prefix: fullPath })
+        } else if (Array.isArray(curVal) && Array.isArray(nextVal)) {
+            if (!_.isEqual(curVal, nextVal)) {
+                curVal.splice(0, curVal.length, ..._.cloneDeep(nextVal))
+            }
+        } else if (!_.isEqual(curVal, nextVal)) {
+            target[key] = _.cloneDeep(nextVal)
+        }
+    }
+}
+
+function syncReactiveArrayInPlace<T>(target: T[], next: readonly T[]): void {
+    if (!_.isEqual(target, next)) {
+        target.splice(0, target.length, ..._.cloneDeep(next))
+    }
+}
+
+function getAtPath(source: unknown, path: readonly string[]): unknown {
+    if (!_.isPlainObject(source)) return undefined
+    let current: any = source
+    for (const segment of path) {
+        if (!_.isPlainObject(current) || !Object.prototype.hasOwnProperty.call(current, segment)) {
+            return undefined
+        }
+        current = current[segment]
+    }
+    return current
+}
+
+function setAtPath(target: Record<string, any>, path: readonly string[], value: unknown): void {
+    let cursor: Record<string, any> = target
+    for (let i = 0; i < path.length - 1; i++) {
+        const segment = path[i]
+        if (!_.isPlainObject(cursor[segment])) {
+            cursor[segment] = {}
+        }
+        cursor = cursor[segment]
+    }
+    cursor[path[path.length - 1]] = value
+}
+
+function readDomainValue<T>(
+    adapter: StorageAdapter,
+    key: string,
+    legacyPath: readonly string[],
+    normalize: (raw: unknown) => T,
+    rawLegacyOverride?: unknown
+): T {
+    const raw = adapter.get<unknown>(key, undefined)
+    if (raw !== undefined) {
+        return normalize(raw)
+    }
+    const rawLegacy =
+        rawLegacyOverride !== undefined
+            ? rawLegacyOverride
+            : adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+    return normalize(getAtPath(rawLegacy, legacyPath))
+}
+
+function migrateLegacyDomainsIfNeeded(adapter: StorageAdapter, rawLegacyOverride?: unknown): void {
+    const rawLegacy =
+        rawLegacyOverride !== undefined
+            ? rawLegacyOverride
+            : adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+    if (!_.isPlainObject(rawLegacy)) return
+
+    for (const spec of SPLIT_DOMAIN_SPECS) {
+        if (adapter.get<unknown>(spec.key, undefined) !== undefined) continue
+        const legacyValue = getAtPath(rawLegacy, spec.path)
+        if (legacyValue === undefined) continue
+        adapter.set(spec.key, spec.normalize(legacyValue))
+    }
+}
+
+export function loadModuleConfigFromStorage(
+    adapter: StorageAdapter = getDefaultStorageAdapter()
+): modulesConfig {
+    const rawLegacy = adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+    migrateLegacyDomainsIfNeeded(adapter, rawLegacy)
+    const result = normalizeCoreModules(rawLegacy)
+    for (const spec of SPLIT_DOMAIN_SPECS) {
+        setAtPath(
+            result,
+            spec.path,
+            readDomainValue(adapter, spec.key, spec.path, spec.normalize, rawLegacy)
+        )
+    }
+    return result as modulesConfig
+}
+
+export function writeModuleConfigToStorage(
+    config: modulesConfig,
+    adapter: StorageAdapter = getDefaultStorageAdapter()
+): void {
+    for (const spec of SPLIT_DOMAIN_SPECS) {
+        adapter.set(spec.key, _.cloneDeep(getAtPath(config, spec.path)))
+    }
+    adapter.set(STORAGE_KEYS.modules, extractCoreModules(config))
+}
+
+export interface ModuleConfigSyncOptions {
+    adapter?: StorageAdapter
+    debounceMs?: number
+}
+
+export interface ModuleConfigSync {
+    start: () => void
+    flush: () => void
+    dispose: () => void
+}
+
+interface DomainBinding {
+    flush: () => void
+    cancel: () => void
+    stopWatch: WatchStopHandle | null
+    unsubscribe: (() => void) | null
+}
+
+function createPlainObjectDomainBinding<T extends Record<string, any>>(params: {
+    key: string
+    adapter: StorageAdapter
+    debounceMs: number
+    getLocal: () => T
+    readLatest: () => T
+    normalizeRemote: (raw: unknown) => T
+    applyToLocal: (next: T) => void
+    watchSource: () => unknown
+}): DomainBinding {
+    let base = _.cloneDeep(params.getLocal())
+
+    const flush = () => {
+        const local = params.getLocal()
+        if (!hasObjectDiff(base, local)) return
+        const latest = params.readLatest()
+        const next = applyPlainObjectDiff3Way(latest, base, local)
+        params.adapter.set(params.key, next)
+        base = _.cloneDeep(next)
+        params.applyToLocal(next)
+    }
+
+    const scheduleFlush =
+        params.debounceMs > 0
+            ? _.debounce(flush, params.debounceMs)
+            : Object.assign(flush, { cancel: () => {} })
+
+    const binding: DomainBinding = {
+        flush: () => {
+            scheduleFlush.cancel()
+            flush()
+        },
+        cancel: () => scheduleFlush.cancel(),
+        stopWatch: null,
+        unsubscribe: null
+    }
+
+    binding.stopWatch = watch(params.watchSource, () => scheduleFlush(), { deep: true })
+
+    const unsub = params.adapter.subscribeRemote?.(params.key, (newValue) => {
+        const remote = params.normalizeRemote(newValue)
+        const local = params.getLocal()
+        const mergedLocal = applyPlainObjectDiff3Way(remote, base, local)
+        base = _.cloneDeep(remote)
+        params.applyToLocal(mergedLocal)
+    })
+    if (typeof unsub === 'function') {
+        binding.unsubscribe = unsub
+    }
+
+    return binding
+}
+
+function createSaveSpamerStatusListDomainBinding(
+    spec: SplitDomainSpec,
+    moduleConfig: modulesConfig,
+    adapter: StorageAdapter,
+    debounceMs: number
+): DomainBinding {
+    const getList = () => getAtPath(moduleConfig, spec.path) as SaveSpamerStatusListItem[]
+    const normalize = (raw: unknown) => spec.normalize(raw) as SaveSpamerStatusListItem[]
+    let base = _.cloneDeep(getList())
+
+    const flush = () => {
+        const local = getList()
+        if (_.isEqual(base, local)) return
+        const latest = readDomainValue(adapter, spec.key, spec.path, normalize)
+        const next = applySaveSpamerStatusListDiff3Way(latest, base, local)
+        adapter.set(spec.key, next)
+        base = _.cloneDeep(next)
+        syncReactiveArrayInPlace(getList(), next)
+    }
+
+    const scheduleFlush =
+        debounceMs > 0 ? _.debounce(flush, debounceMs) : Object.assign(flush, { cancel: () => {} })
+
+    const stopWatch = watch(getList, () => scheduleFlush(), { deep: true })
+    const unsub = adapter.subscribeRemote?.(spec.key, (newValue) => {
+        const remote = normalize(newValue)
+        const local = getList()
+        const mergedLocal = applySaveSpamerStatusListDiff3Way(remote, base, local)
+        base = _.cloneDeep(remote)
+        syncReactiveArrayInPlace(getList(), mergedLocal)
+    })
+
+    return {
+        flush: () => {
+            scheduleFlush.cancel()
+            flush()
+        },
+        cancel: () => scheduleFlush.cancel(),
+        stopWatch,
+        unsubscribe: typeof unsub === 'function' ? unsub : null
+    }
+}
+
+function createSplitDomainBinding(
+    spec: SplitDomainSpec,
+    moduleConfig: modulesConfig,
+    adapter: StorageAdapter,
+    debounceMs: number
+): DomainBinding {
+    if (spec.kind === 'saveSpamerStatusList') {
+        return createSaveSpamerStatusListDomainBinding(spec, moduleConfig, adapter, debounceMs)
+    }
+
+    const getObj = () => getAtPath(moduleConfig, spec.path) as Record<string, any>
+    const normalize = (raw: unknown) => spec.normalize(raw) as Record<string, any>
+    return createPlainObjectDomainBinding<Record<string, any>>({
+        key: spec.key,
+        adapter,
+        debounceMs,
+        getLocal: getObj,
+        readLatest: () => readDomainValue(adapter, spec.key, spec.path, normalize),
+        normalizeRemote: normalize,
+        applyToLocal: (next) => syncReactiveObjectInPlace(getObj(), next),
+        watchSource: getObj
+    })
+}
+
+export function createModuleConfigSync(
+    moduleConfig: modulesConfig,
+    options: ModuleConfigSyncOptions = {}
+): ModuleConfigSync {
+    const adapter = options.adapter ?? getDefaultStorageAdapter()
+    const debounceMs = options.debounceMs ?? 350
+    let bindings: DomainBinding[] = []
+
+    const start = () => {
+        dispose()
+
+        const coreBinding = createPlainObjectDomainBinding<CoreModulesConfig>({
+            key: STORAGE_KEYS.modules,
+            adapter,
+            debounceMs,
+            getLocal: () => extractCoreModules(moduleConfig),
+            readLatest: () => {
+                const rawLatest = adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+                migrateLegacyDomainsIfNeeded(adapter, rawLatest)
+                return normalizeCoreModules(rawLatest)
+            },
+            normalizeRemote: normalizeCoreModules,
+            applyToLocal: (next) => {
+                syncReactiveObjectInPlace(moduleConfig as Record<string, any>, next, {
+                    respectSplitPaths: true
+                })
+            },
+            watchSource: () => extractCoreModules(moduleConfig)
+        })
+
+        bindings = [
+            coreBinding,
+            ...SPLIT_DOMAIN_SPECS.map((spec) =>
+                createSplitDomainBinding(spec, moduleConfig, adapter, debounceMs)
+            )
+        ]
+    }
+
+    const flush = () => {
+        for (const binding of bindings) {
+            binding.flush()
+        }
+    }
+
+    const dispose = () => {
+        for (const binding of bindings) {
+            binding.cancel()
+            binding.stopWatch?.()
+            binding.unsubscribe?.()
+        }
+        bindings = []
+    }
+
+    return { start, flush, dispose }
+}

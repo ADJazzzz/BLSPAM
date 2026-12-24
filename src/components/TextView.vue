@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import {
     NButton,
     NForm,
@@ -11,12 +12,13 @@ import {
     useMessage,
     NIcon,
     NAvatar,
-    NSwitch
+    NSwitch,
+    NText
 } from 'naive-ui'
 import { useUIStore } from '@/stores/useUIStore'
-import { useModuleStore } from '@/stores/useModuleStore'
+import { getRoomTextMsg, setRoomTextMsg, useModuleStore } from '@/stores/useModuleStore'
 import { useBiliStore } from '@/stores/useBiliStore'
-import { getDanmakuLength } from '@/utils/danmaku'
+import { clampTextInterval, getDanmakuLength } from '@/utils/danmaku'
 import { isValidTimeIntervalMax, validateIntervalConfig } from '@/utils/ui/intervalValidation'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 
@@ -25,15 +27,44 @@ const moduleStore = useModuleStore()
 const biliStore = useBiliStore()
 const message = useMessage()
 
+const currentRoomId = computed<number | null>(() => biliStore.currentRoomId)
+const currentRoomKey = computed<string | null>(() =>
+    currentRoomId.value !== null ? String(currentRoomId.value) : null
+)
+const currentRoomMsg = computed<string>(() =>
+    getRoomTextMsg(moduleStore.moduleConfig.TextSpam, currentRoomId.value)
+)
+
+const updateCurrentRoomMsg = (val: string) => {
+    setRoomTextMsg(moduleStore.moduleConfig.TextSpam, currentRoomId.value, val ?? '')
+}
+
+const handleAppendEmotion = (emoji: string) => {
+    if (moduleStore.runningState.TextSpam || !currentRoomKey.value) return
+    updateCurrentRoomMsg(currentRoomMsg.value + emoji)
+}
+
+const maxDanmakuLength = computed<number | undefined>(() => {
+    const len = biliStore.infoByuser?.property.danmu.length
+    return typeof len === 'number' && len >= 1 ? len : undefined
+})
+
+const isTextIntervalExceeded = computed(() => {
+    const configured = moduleStore.moduleConfig.TextSpam.textinterval
+    return (
+        maxDanmakuLength.value !== undefined &&
+        configured !== null &&
+        configured > maxDanmakuLength.value
+    )
+})
+
 const handleStartSpamer = () => {
     const intervalError = validateIntervalConfig(moduleStore.moduleConfig.TextSpam)
-    if (
-        moduleStore.moduleConfig.TextSpam.msg === '' ||
-        moduleStore.moduleConfig.TextSpam.msg === null
-    ) {
+    if (currentRoomMsg.value === '') {
         message.error('没内容你车什么?')
     } else if (
         moduleStore.moduleConfig.TextSpam.textinterval === null ||
+        moduleStore.moduleConfig.TextSpam.textinterval < 1 ||
         intervalError === 'missing_min' ||
         moduleStore.moduleConfig.TextSpam.timelimit === null
     ) {
@@ -41,22 +72,24 @@ const handleStartSpamer = () => {
     } else if (intervalError === 'invalid_max') {
         message.error('最大时间间隔不能小于最小时间间隔')
     } else {
+        if (isTextIntervalExceeded.value && maxDanmakuLength.value !== undefined) {
+            const effectiveInterval = clampTextInterval(
+                moduleStore.moduleConfig.TextSpam.textinterval,
+                maxDanmakuLength.value
+            )
+            message.warning(
+                `当前房间弹幕上限为 ${maxDanmakuLength.value} 字，本次将按 ${effectiveInterval} 字切分发送`
+            )
+        }
         uiStore.uiConfig.isShowPanel = false
         moduleStore.startSpamer('TextSpam')
-        moduleStore.updateSaveSpamerStatusList(
-            biliStore.currentRoomId ?? undefined,
-            'TextSpam',
-            true,
-            biliStore.masterInfo?.info?.uname
-        )
     }
 }
 const handleStopSpamer = () => {
     moduleStore.stopSpamer('TextSpam')
-    moduleStore.updateSaveSpamerStatusList(biliStore.currentRoomId ?? undefined, 'TextSpam', false)
 }
 
-const rules = {
+const rules = computed(() => ({
     timeinterval: {
         required: true,
         message: '最小为1',
@@ -73,10 +106,13 @@ const rules = {
     },
     textinterval: {
         required: true,
-        message: `输入一个大于0，小于的${biliStore.infoByuser?.property.danmu.length}的数字`,
+        message: maxDanmakuLength.value
+            ? `输入一个 1 到 ${maxDanmakuLength.value} 之间的数字`
+            : '输入一个大于 0 的数字',
         trigger: ['input', 'blur'],
         validator: () => {
-            return moduleStore.moduleConfig.TextSpam.textinterval !== null
+            const val = moduleStore.moduleConfig.TextSpam.textinterval
+            return val !== null && val >= 1
         }
     },
     timelimit: {
@@ -92,10 +128,10 @@ const rules = {
         message: '没内容你车什么',
         trigger: ['input', 'blur'],
         validator: () => {
-            return moduleStore.moduleConfig.TextSpam.msg.length > 0
+            return currentRoomMsg.value.length > 0
         }
     }
-}
+}))
 </script>
 
 <template>
@@ -158,7 +194,16 @@ const rules = {
                         >
                     </n-popover>
                 </n-form-item>
-                <n-form-item label="数量间隔" path="textinterval">
+                <n-form-item
+                    label="数量间隔"
+                    path="textinterval"
+                    :validation-status="isTextIntervalExceeded ? 'warning' : undefined"
+                    :feedback="
+                        isTextIntervalExceeded
+                            ? `超上限，将按 ${maxDanmakuLength} 字发送`
+                            : undefined
+                    "
+                >
                     <n-popover trigger="hover" placement="bottom">
                         <template #trigger>
                             <n-input-number
@@ -167,14 +212,15 @@ const rules = {
                                 v-model:value="moduleStore.moduleConfig.TextSpam.textinterval"
                                 placeholder="默认20"
                                 min="1"
-                                :max="biliStore.infoByuser?.property.danmu.length"
+                                :max="maxDanmakuLength"
                                 :precision="0"
                             />
                         </template>
-                        <span
-                            >每次弹幕发送字数, 最大为
-                            {{ biliStore.infoByuser?.property.danmu.length }}
+                        <span v-if="isTextIntervalExceeded">
+                            每次弹幕发送字数，当前房间上限为 {{ maxDanmakuLength }}（启动时将自动按
+                            {{ maxDanmakuLength }} 字切分）
                         </span>
+                        <span v-else> 每次弹幕发送字数，最大为 {{ maxDanmakuLength ?? '-' }} </span>
                     </n-popover>
                 </n-form-item>
                 <n-form-item label="时间限制" path="timelimit">
@@ -196,13 +242,23 @@ const rules = {
                 </n-form-item>
             </n-flex>
         </n-form-item>
-        <n-form-item label="发送内容" path="msg">
+        <n-form-item path="msg">
+            <template #label>
+                <n-flex align="center" :size="8">
+                    <span>发送内容</span>
+                    <n-text v-if="currentRoomKey" depth="3" style="font-size: 12px">
+                        当前房间({{ currentRoomKey }})独立保存
+                    </n-text>
+                </n-flex>
+            </template>
             <n-input
                 round
                 clearable
                 type="textarea"
                 show-count
-                v-model:value="moduleStore.moduleConfig.TextSpam.msg"
+                :value="currentRoomMsg"
+                :disabled="!currentRoomKey"
+                @update:value="updateCurrentRoomMsg"
                 placeholder="车了可能会被禁，但不车就等于一直被禁"
                 rows="5"
             >
@@ -238,7 +294,7 @@ const rules = {
                             :src="data.url"
                             object-fit="contain"
                             style="cursor: pointer"
-                            @click="moduleStore.moduleConfig.TextSpam.msg += data.emoji"
+                            @click="handleAppendEmotion(data.emoji)"
                         />
                     </div>
                 </div>

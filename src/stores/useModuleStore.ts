@@ -1,12 +1,32 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, watch } from 'vue'
-import _ from 'lodash'
-import { modulesConfig, SpamerMode } from '@/types'
-import Storage from '@/utils/storage'
+import { computed, onScopeDispose, reactive } from 'vue'
+import { favoritesTabPanels, modulesConfig, SpamerMode } from '@/types'
+import Storage, { addPageLifecycleListener } from '@/utils/storage'
 import { getRoomStatusText } from '@/utils/ui/roomInfoFormat'
 
 export type { SpamerMode }
 export type UpdateCheckType = 'auto' | 'manual'
+
+export interface TextMsgConfig {
+    msgByRoom: Record<string, string>
+}
+
+export const getRoomTextMsg = (
+    config: TextMsgConfig,
+    roomId: number | string | null | undefined
+): string => {
+    if (roomId === null || roomId === undefined) return ''
+    return config.msgByRoom[String(roomId)] ?? ''
+}
+
+export const setRoomTextMsg = (
+    config: TextMsgConfig,
+    roomId: number | string | null | undefined,
+    msg: string
+): void => {
+    if (roomId === null || roomId === undefined) return
+    config.msgByRoom[String(roomId)] = msg
+}
 
 export interface SpamerModeMeta {
     key: SpamerMode
@@ -25,7 +45,13 @@ export interface SpamerHandler {
     stop: () => void
 }
 
+export interface RoomControlHandler {
+    stopRoom: (roomId: number) => void
+    stopAllRooms: () => void
+}
+
 export type CheckUpdateHandler = (updateType: UpdateCheckType) => Promise<void>
+export type FavoritePanelRemovedListener = (panelKey: number) => void
 
 export const useModuleStore = defineStore('modules', () => {
     const moduleConfig: modulesConfig = reactive(Storage.getModuleConfig())
@@ -49,6 +75,86 @@ export const useModuleStore = defineStore('modules', () => {
 
     const spamerHandlers = new Map<SpamerMode, SpamerHandler>()
     let checkUpdateHandler: CheckUpdateHandler | null = null
+    let roomControlHandler: RoomControlHandler | null = null
+    const favoritePanelRemovedListeners = new Set<FavoritePanelRemovedListener>()
+
+    const onFavoritePanelRemoved = (listener: FavoritePanelRemovedListener): (() => void) => {
+        favoritePanelRemovedListeners.add(listener)
+        return () => {
+            favoritePanelRemovedListeners.delete(listener)
+        }
+    }
+
+    const addFavoritePanel = (): favoritesTabPanels => {
+        const panels = moduleConfig.Favorites.favoritesTabPanels
+        const newKey = panels.length > 0 ? Math.max(...panels.map((p) => p.key)) + 1 : 1
+        const newName = panels.length > 0 ? Math.max(...panels.map((p) => p.name)) + 1 : 1
+        const panel: favoritesTabPanels = {
+            key: newKey,
+            name: newName,
+            tab: '',
+            msg: '',
+            enabled: false,
+            timeinterval: 5,
+            timeintervalMax: 5,
+            randomize: false
+        }
+        panels.push(panel)
+        moduleConfig.Favorites.favoritesTabsValue = newName
+        return panel
+    }
+
+    const removeFavoritePanel = (name: number): favoritesTabPanels | null => {
+        const panels = moduleConfig.Favorites.favoritesTabPanels
+        if (panels.length <= 1) return null
+        const index = panels.findIndex((p) => p.name === name)
+        if (index === -1) return null
+
+        const [removed] = panels.splice(index, 1)
+
+        const order = moduleConfig.Favorites.enabledOrder
+        for (let i = order.length - 1; i >= 0; i--) {
+            if (order[i] === removed.key) {
+                order.splice(i, 1)
+            }
+        }
+
+        const currentActive = moduleConfig.Favorites.favoritesTabsValue
+        if (currentActive === name || !panels.some((panel) => panel.name === currentActive)) {
+            const fallbackIndex = Math.min(index, panels.length - 1)
+            moduleConfig.Favorites.favoritesTabsValue = panels[fallbackIndex].name
+        }
+
+        for (const listener of favoritePanelRemovedListeners) {
+            listener(removed.key)
+        }
+
+        return removed
+    }
+
+    const setFavoritePanelEnabled = (key: number, enabled: boolean) => {
+        const panel = moduleConfig.Favorites.favoritesTabPanels.find((p) => p.key === key)
+        if (panel) {
+            panel.enabled = enabled
+        }
+        const order = moduleConfig.Favorites.enabledOrder
+        if (enabled) {
+            if (!order.includes(key)) order.push(key)
+        } else {
+            for (let i = order.length - 1; i >= 0; i--) {
+                if (order[i] === key) {
+                    order.splice(i, 1)
+                }
+            }
+        }
+    }
+
+    const clearFavoriteSequence = () => {
+        for (const panel of moduleConfig.Favorites.favoritesTabPanels) {
+            panel.enabled = false
+        }
+        moduleConfig.Favorites.enabledOrder.splice(0, moduleConfig.Favorites.enabledOrder.length)
+    }
 
     const registerSpamer = (mode: SpamerMode, handler: SpamerHandler) => {
         spamerHandlers.set(mode, handler)
@@ -66,6 +172,34 @@ export const useModuleStore = defineStore('modules', () => {
             handler.stop()
         } else {
             runningState[mode] = false
+        }
+    }
+
+    const stopAllLocalSpamers = (): SpamerMode[] => {
+        const activeModes = [...runningModes.value]
+        for (const mode of activeModes) {
+            stopSpamer(mode)
+        }
+        return activeModes
+    }
+
+    const registerRoomControl = (handler: RoomControlHandler) => {
+        roomControlHandler = handler
+    }
+
+    const stopRoomSpamer = (roomId: number) => {
+        if (!Number.isSafeInteger(roomId) || roomId <= 0) return
+        removeSaveSpamerStatusRoom(roomId)
+        if (!roomControlHandler) return
+        roomControlHandler.stopRoom(roomId)
+    }
+
+    const stopAllRoomsSpamer = () => {
+        clearSaveSpamerStatusList()
+        if (roomControlHandler) {
+            roomControlHandler.stopAllRooms()
+        } else {
+            stopAllLocalSpamers()
         }
     }
 
@@ -89,6 +223,7 @@ export const useModuleStore = defineStore('modules', () => {
         const index = list.findIndex((item) => item.roomid === roomId)
 
         if (enabled) {
+            if (!moduleConfig.setting.saveSpamerStatus.enable) return
             if (index === -1) {
                 list.push({ uname: uname ?? '未知主播', roomid: roomId, modules: [moduleName] })
                 return
@@ -110,13 +245,35 @@ export const useModuleStore = defineStore('modules', () => {
         }
     }
 
-    watch(
-        moduleConfig,
-        _.debounce(
-            (newModuleConfig: modulesConfig) => Storage.setModuleConfig(newModuleConfig),
-            350
-        )
-    )
+    const removeSaveSpamerStatusRoom = (roomId: number | undefined) => {
+        if (!roomId) return
+        const list = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
+        const index = list.findIndex((item) => item.roomid === roomId)
+        if (index !== -1) {
+            list.splice(index, 1)
+        }
+    }
+
+    const clearSaveSpamerStatusList = () => {
+        const list = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
+        if (list.length > 0) {
+            list.splice(0, list.length)
+        }
+    }
+
+    const moduleConfigSync = Storage.createModuleConfigSync(moduleConfig)
+    moduleConfigSync.start()
+    const removePageLifecycle =
+        typeof window !== 'undefined'
+            ? addPageLifecycleListener({
+                  onExit: () => moduleConfigSync.flush()
+              })
+            : null
+
+    onScopeDispose(() => {
+        removePageLifecycle?.()
+        moduleConfigSync.dispose()
+    })
 
     return {
         moduleConfig,
@@ -127,10 +284,21 @@ export const useModuleStore = defineStore('modules', () => {
         resetRunningStates,
         getSpamerModeLabel,
         updateSaveSpamerStatusList,
+        removeSaveSpamerStatusRoom,
+        clearSaveSpamerStatusList,
         registerSpamer,
         startSpamer,
         stopSpamer,
+        stopAllLocalSpamers,
+        registerRoomControl,
+        stopRoomSpamer,
+        stopAllRoomsSpamer,
         registerCheckUpdate,
-        checkUpdate
+        checkUpdate,
+        onFavoritePanelRemoved,
+        addFavoritePanel,
+        removeFavoritePanel,
+        setFavoritePanelEnabled,
+        clearFavoriteSequence
     }
 })

@@ -1,12 +1,16 @@
 import { defineStore } from 'pinia'
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import _ from 'lodash'
 import { uiConfig, menuIndex, roomInfoItem } from '@/types'
 import Storage from '@/utils/storage'
+import { isRoomInfoRunning } from '@/utils/ui/roomInfoFormat'
 
 export const useUIStore = defineStore('ui', () => {
     const uiConfig: uiConfig = reactive(Storage.getUiConfig())
     const roomInfo = ref<roomInfoItem[]>([])
+    const runningRoomCount = computed<number>(
+        () => roomInfo.value.filter((item) => isRoomInfoRunning(item)).length
+    )
 
     const updateMenuValue = (key: menuIndex) => {
         uiConfig.activeMenuIndex = key
@@ -40,5 +44,5 @@ export const useUIStore = defineStore('ui', () => {
         _.debounce((newUiConfig: uiConfig) => Storage.setUiConfig(newUiConfig), 350)
     )
 
-    return { uiConfig, roomInfo, setRoomInfo, updateMenuValue, startThemeSync }
+    return { uiConfig, roomInfo, runningRoomCount, setRoomInfo, updateMenuValue, startThemeSync }
 })
