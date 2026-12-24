@@ -285,10 +285,54 @@ function readDomainValue<T>(
     return normalize(getLegacyField(rawLegacy, legacyPath))
 }
 
+const LEGACY_DOMAIN_SPECS = [
+    {
+        key: STORAGE_KEYS.textSpamMsgByRoom,
+        legacyPath: ['TextSpam', 'msgByRoom'],
+        normalize: (raw: unknown) => normalizeDict<string>(raw)
+    },
+    {
+        key: STORAGE_KEYS.emotionSpamMsgByRoom,
+        legacyPath: ['EmotionSpam', 'msgByRoom'],
+        normalize: (raw: unknown) => normalizeDict<string[]>(raw)
+    },
+    {
+        key: STORAGE_KEYS.quickSendItemsByRoom,
+        legacyPath: ['QuickSend', 'itemsByRoom'],
+        normalize: (raw: unknown) => normalizeDict<QuickSendEntry[]>(raw)
+    },
+    {
+        key: STORAGE_KEYS.sendCoordinatorConfig,
+        legacyPath: ['setting', 'sendCoordinator'],
+        normalize: normalizeSendCoordinator
+    },
+    {
+        key: STORAGE_KEYS.saveSpamerStatusList,
+        legacyPath: ['setting', 'saveSpamerStatus', 'saveSpamerStatusList'],
+        normalize: normalizeSaveSpamerStatusList
+    }
+] as const
+
+function migrateLegacyDomainsIfNeeded(adapter: StorageAdapter, rawLegacyOverride?: unknown): void {
+    const rawLegacy =
+        rawLegacyOverride !== undefined
+            ? rawLegacyOverride
+            : adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+    if (!_.isPlainObject(rawLegacy)) return
+
+    for (const spec of LEGACY_DOMAIN_SPECS) {
+        if (adapter.get<unknown>(spec.key, undefined) !== undefined) continue
+        const legacyValue = getLegacyField(rawLegacy, spec.legacyPath)
+        if (legacyValue === undefined) continue
+        adapter.set(spec.key, spec.normalize(legacyValue))
+    }
+}
+
 export function loadModuleConfigFromStorage(
     adapter: StorageAdapter = getDefaultStorageAdapter()
 ): modulesConfig {
     const rawLegacy = adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+    migrateLegacyDomainsIfNeeded(adapter, rawLegacy)
     const core = normalizeCoreModules(rawLegacy)
     const textSpamMsgByRoom = readDomainValue(
         adapter,
@@ -356,7 +400,6 @@ export function writeModuleConfigToStorage(
     config: modulesConfig,
     adapter: StorageAdapter = getDefaultStorageAdapter()
 ): void {
-    adapter.set(STORAGE_KEYS.modules, _.cloneDeep(extractCoreModules(config)))
     adapter.set(STORAGE_KEYS.textSpamMsgByRoom, _.cloneDeep(config.TextSpam.msgByRoom))
     adapter.set(STORAGE_KEYS.emotionSpamMsgByRoom, _.cloneDeep(config.EmotionSpam.msgByRoom))
     adapter.set(STORAGE_KEYS.quickSendItemsByRoom, _.cloneDeep(config.QuickSend.itemsByRoom))
@@ -365,6 +408,7 @@ export function writeModuleConfigToStorage(
         STORAGE_KEYS.saveSpamerStatusList,
         _.cloneDeep(config.setting.saveSpamerStatus.saveSpamerStatusList)
     )
+    adapter.set(STORAGE_KEYS.modules, _.cloneDeep(extractCoreModules(config)))
 }
 
 export interface ModuleConfigSyncOptions {
@@ -454,8 +498,11 @@ export function createModuleConfigSync(
             adapter,
             debounceMs,
             getLocal: () => extractCoreModules(moduleConfig),
-            readLatest: () =>
-                normalizeCoreModules(adapter.get<unknown>(STORAGE_KEYS.modules, undefined)),
+            readLatest: () => {
+                const rawLatest = adapter.get<unknown>(STORAGE_KEYS.modules, undefined)
+                migrateLegacyDomainsIfNeeded(adapter, rawLatest)
+                return normalizeCoreModules(rawLatest)
+            },
             normalizeRemote: normalizeCoreModules,
             applyToLocal: (next) => {
                 syncReactiveObjectInPlace(
