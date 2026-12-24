@@ -25,6 +25,11 @@ export interface SpamerHandler {
     stop: () => void
 }
 
+export interface RoomControlHandler {
+    stopRoom: (roomId: number) => void
+    stopAllRooms: () => void
+}
+
 export type CheckUpdateHandler = (updateType: UpdateCheckType) => Promise<void>
 
 export const useModuleStore = defineStore('modules', () => {
@@ -49,6 +54,7 @@ export const useModuleStore = defineStore('modules', () => {
 
     const spamerHandlers = new Map<SpamerMode, SpamerHandler>()
     let checkUpdateHandler: CheckUpdateHandler | null = null
+    let roomControlHandler: RoomControlHandler | null = null
 
     const registerSpamer = (mode: SpamerMode, handler: SpamerHandler) => {
         spamerHandlers.set(mode, handler)
@@ -66,6 +72,31 @@ export const useModuleStore = defineStore('modules', () => {
             handler.stop()
         } else {
             runningState[mode] = false
+        }
+    }
+
+    const stopAllLocalSpamers = (): SpamerMode[] => {
+        const activeModes = [...runningModes.value]
+        for (const mode of activeModes) {
+            stopSpamer(mode)
+        }
+        return activeModes
+    }
+
+    const registerRoomControl = (handler: RoomControlHandler) => {
+        roomControlHandler = handler
+    }
+
+    const stopRoomSpamer = (roomId: number) => {
+        if (!roomControlHandler) return
+        roomControlHandler.stopRoom(roomId)
+    }
+
+    const stopAllRoomsSpamer = () => {
+        if (roomControlHandler) {
+            roomControlHandler.stopAllRooms()
+        } else {
+            stopAllLocalSpamers()
         }
     }
 
@@ -110,6 +141,22 @@ export const useModuleStore = defineStore('modules', () => {
         }
     }
 
+    const removeSaveSpamerStatusRoom = (roomId: number | undefined) => {
+        if (!roomId) return
+        const list = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
+        const index = list.findIndex((item) => item.roomid === roomId)
+        if (index !== -1) {
+            list.splice(index, 1)
+        }
+    }
+
+    const clearSaveSpamerStatusList = () => {
+        const list = moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
+        if (list.length > 0) {
+            list.splice(0, list.length)
+        }
+    }
+
     watch(
         moduleConfig,
         _.debounce(
@@ -127,9 +174,15 @@ export const useModuleStore = defineStore('modules', () => {
         resetRunningStates,
         getSpamerModeLabel,
         updateSaveSpamerStatusList,
+        removeSaveSpamerStatusRoom,
+        clearSaveSpamerStatusList,
         registerSpamer,
         startSpamer,
         stopSpamer,
+        stopAllLocalSpamers,
+        registerRoomControl,
+        stopRoomSpamer,
+        stopAllRoomsSpamer,
         registerCheckUpdate,
         checkUpdate
     }

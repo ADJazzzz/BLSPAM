@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { h } from 'vue'
+import { computed, h } from 'vue'
 import type { Component } from 'vue'
-import { NIcon, NMenu } from 'naive-ui'
+import { NBadge, NIcon, NMenu } from 'naive-ui'
 import type { MenuOption } from 'naive-ui'
+import { useModuleStore } from '@/stores/useModuleStore'
 import { useUIStore } from '../stores/useUIStore'
 import TextIcon from '@/assets/TextIcon.svg?component'
 import EmotionIcon from '@/assets/EmotionIcon.svg?component'
 import FavoritesIcon from '@/assets/FavoritesIcon.svg?component'
+import RoomsIcon from '@/assets/RoomsIcon.svg?component'
 import SettingIcon from '@/assets/SettingIcon.svg?component'
 
 const uiStore = useUIStore()
+const moduleStore = useModuleStore()
 
 function renderIcon(icon: Component) {
     return () => h(NIcon, null, { default: () => h(icon) })
 }
 
-const menuOptions: MenuOption[] = [
+const menuOptions = computed<MenuOption[]>(() => [
     {
         label: '文字',
         key: 'TextView',
@@ -32,11 +35,29 @@ const menuOptions: MenuOption[] = [
         icon: renderIcon(FavoritesIcon)
     },
     {
+        label: '活跃直播间',
+        key: 'RoomsView',
+        icon: () =>
+            h(
+                NBadge,
+                {
+                    dot: true,
+                    show: uiStore.runningRoomCount > 0 || moduleStore.isAnySpamerRunning,
+                    type: 'success',
+                    processing: true,
+                    offset: [-2, 2]
+                },
+                {
+                    default: () => h(NIcon, null, { default: () => h(RoomsIcon) })
+                }
+            )
+    },
+    {
         label: '全局设置',
         key: 'SettingView',
         icon: renderIcon(SettingIcon)
     }
-]
+])
 </script>
 
 <template>

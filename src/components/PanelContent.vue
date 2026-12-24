@@ -3,6 +3,7 @@ import { defineComponent } from 'vue'
 import TextView from './TextView.vue'
 import EmotionView from './EmotionView.vue'
 import FavoritesView from './FavoritesView.vue'
+import RoomsView from './RoomsView.vue'
 import SettingView from './SettingView.vue'
 import { useUIStore } from '@/stores/useUIStore'
 
@@ -11,6 +12,7 @@ export default defineComponent({
         TextView,
         FavoritesView,
         EmotionView,
+        RoomsView,
         SettingView
     },
     setup() {

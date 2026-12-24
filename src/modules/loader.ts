@@ -50,6 +50,12 @@ function registerControllers(): void {
         functionModules.Setting_AutoCheckUpdate
     )
     moduleStore.registerCheckUpdate((updateType) => autoCheckUpdate.CheckUpdate(updateType))
+
+    const roomPresence = getOrCreateModule('Default_RoomPresence', Default_RoomPresence)
+    moduleStore.registerRoomControl({
+        stopRoom: (roomId) => roomPresence.requestStopRoom(roomId),
+        stopAllRooms: () => roomPresence.requestStopAllRooms()
+    })
 }
 
 function loadDefaultModules(): Promise<void[]> {

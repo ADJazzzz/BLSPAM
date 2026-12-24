@@ -18,11 +18,7 @@ const showSavedRooms = computed(() => {
 })
 
 const handleRemoveRoom = (roomid: number) => {
-    const list = moduleStore.moduleConfig.setting.saveSpamerStatus.saveSpamerStatusList
-    const index = list.findIndex((item) => item.roomid === roomid)
-    if (index !== -1) {
-        list.splice(index, 1)
-    }
+    moduleStore.removeSaveSpamerStatusRoom(roomid)
 }
 
 const handleDanmakuModeChange = () => {

@@ -62,6 +62,8 @@ type roomInfoItem = {
     roomid: number
     statusText: string
     updateTime: number
+    runningModes?: SpamerMode[]
+    tabCount?: number
 }
 
 type favoritesTabPanels = {
@@ -75,6 +77,6 @@ type favoritesTabPanels = {
     randomize: boolean
 }
 
-type menuIndex = 'TextView' | 'EmotionView' | 'FavoritesView' | 'SettingView'
+type menuIndex = 'TextView' | 'EmotionView' | 'FavoritesView' | 'RoomsView' | 'SettingView'
 
 export { modulesConfig, uiConfig, menuIndex, roomInfoItem, SpamerMode }

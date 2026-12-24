@@ -45,6 +45,7 @@ const roomInfoText = computed(() => {
             {
                 uname,
                 roomid: roomID,
+                runningModes: [...moduleStore.runningModes],
                 statusText: moduleStore.runningStatusText,
                 updateTime: 0
             }
