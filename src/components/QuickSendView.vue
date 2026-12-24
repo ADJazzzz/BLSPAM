@@ -28,13 +28,16 @@ const themeVars = computed<Record<string, string>>(() => {
         '--qsv-text-1': palette.text1,
         '--qsv-text-2': palette.text2,
         '--qsv-text-3': palette.text3,
-        '--qsv-accent': BILI_PALETTE.brandPink
+        '--qsv-accent': BILI_PALETTE.brandPink,
+        '--qsv-error': BILI_PALETTE.error
     }
 })
 
+const rawRoomEntries = computed(() => quickSendStore.getRoomQuickSendEntries(currentRoomId.value))
+
 const resolvedItems = computed<ResolvedQuickSendItem[]>(() =>
     resolveQuickSendItems(
-        quickSendStore.getRoomQuickSendEntries(currentRoomId.value),
+        rawRoomEntries.value,
         moduleStore.moduleConfig.Favorites.favoritesTabPanels,
         biliStore.emotionData
     )
@@ -118,7 +121,7 @@ const goToFavorites = (tabName?: number) => {
                         size="small"
                         secondary
                         type="error"
-                        :disabled="currentRoomId === null || resolvedItems.length === 0"
+                        :disabled="currentRoomId === null || rawRoomEntries.length === 0"
                         @click="handleClearRoom"
                     >
                         清空本房
@@ -192,7 +195,14 @@ const goToFavorites = (tabName?: number) => {
                 </div>
             </div>
             <div v-else class="qsv-empty-strip">
-                当前房间暂未配置快捷按钮。从下方添加收藏夹文案或大表情后，将在聊天输入框上方一键发送。
+                <template v-if="rawRoomEntries.length > 0">
+                    当前房间已保存的
+                    {{ rawRoomEntries.length }}
+                    个快捷条目均已失效、内容为空或暂无权限，可点击右上角「清空本房」或从下方重新添加。
+                </template>
+                <template v-else>
+                    当前房间暂未配置快捷按钮。从下方添加收藏夹文案或大表情后，将在聊天输入框上方一键发送。
+                </template>
             </div>
         </section>
 
@@ -386,8 +396,13 @@ const goToFavorites = (tabName?: number) => {
     background-color: var(--qsv-hover);
 }
 
+.qsv-chip-op:focus-visible {
+    outline: 2px solid var(--qsv-accent);
+    outline-offset: 1px;
+}
+
 .qsv-chip-op--remove:hover:not(:disabled) {
-    color: #f85a54;
+    color: var(--qsv-error);
 }
 
 .qsv-chip-op:disabled {
