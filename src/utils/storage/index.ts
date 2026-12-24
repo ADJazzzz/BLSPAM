@@ -1,5 +1,12 @@
 import defaultValues from './defaultValues'
 import {
+    addPageLifecycleListener,
+    createTabId,
+    subscribeRemoteGmKey,
+    type PageLifecycleHandlers,
+    type PageLifecycleTarget
+} from './crossTab'
+import {
     createCrossTabChannel,
     getDefaultStorageAdapter,
     resetStorageAdapter,
@@ -71,16 +78,21 @@ class Storage {
 
 export {
     STORAGE_KEYS,
+    addPageLifecycleListener,
     createCrossTabChannel,
     createModuleConfigSync,
+    createTabId,
     getDefaultStorageAdapter,
     loadModuleConfigFromStorage,
     resetStorageAdapter,
     setStorageAdapter,
+    subscribeRemoteGmKey,
     writeModuleConfigToStorage,
     type CrossTabChannel,
     type ModuleConfigSync,
     type ModuleConfigSyncOptions,
+    type PageLifecycleHandlers,
+    type PageLifecycleTarget,
     type StorageAdapter,
     type StorageKey
 }

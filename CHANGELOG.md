@@ -23,6 +23,7 @@
 - 收口 `saveSpamerStatusList` 生命周期同步权至 `SaveSpamerStatus` 与 `useModuleStore`（统一监听实际 `runningState` 启停转换与保持开关切换，移除各视图、Spamer 定时回调及 `RoomPresence` 中分散的手动维护调用）
 - 拆分快捷发送状态与发送锁至独立 `useQuickSendStore`（解耦 `useModuleStore` 对 `utils/ui/quickSend` 及 `utils/emotion` 的传递依赖），收敛收藏夹面板增删与跨功能级联清理至 `useModuleStore` action，并将 `getRoomTextMsg` / `setRoomTextMsg` 从 `utils/danmaku` 迁回 `useModuleStore`
 - 移除导入期 `globalSendCoordinator` 单例，改为在 `loader.ts` 组合根创建并注入给各发送模块；将 `discreteApi` 主题源改为启动期注册并提供重置卸载接口（消除 `utils/ui → stores` 逆向依赖），同时为 `Storage` 增加可注入适配器接口以支持隔离测试
+- 抽离共享跨标签原语模块 `src/utils/storage/crossTab.ts`（`createTabId`、`subscribeRemoteGmKey`、`addPageLifecycleListener`），由 `RoomPresence` 与 `SendCoordinator` 复用并支持 bfcache `pageshow` 恢复监听
 
 ### 修复
 

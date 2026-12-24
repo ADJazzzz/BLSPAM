@@ -3,7 +3,13 @@ import BaseModule, { type BaseModuleDeps } from '../BaseModule'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { SPAMER_MODES } from '@/stores/useModuleStore'
 import { useUIStore } from '@/stores/useUIStore'
-import Storage, { STORAGE_KEYS } from '@/utils/storage'
+import Storage, {
+    STORAGE_KEYS,
+    addPageLifecycleListener,
+    createTabId,
+    subscribeRemoteGmKey,
+    type PageLifecycleHandlers
+} from '@/utils/storage'
 import {
     IDLE_ROOM_STATUS_TEXT,
     aggregateRoomPresence,
@@ -30,13 +36,6 @@ export interface RoomControlCommand {
     targetRoomId: number | null
     senderTabId: string
     createdAt: number
-}
-
-function createUniqueId(prefix: string): string {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return `${prefix}-${crypto.randomUUID()}`
-    }
-    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 function sameRunningModes(a: readonly SpamerMode[] | undefined, b: readonly SpamerMode[]): boolean {
@@ -157,6 +156,7 @@ export interface RoomPresenceDeps extends BaseModuleDeps {
     onRemoteChange?: (handler: (newValue: unknown) => void) => (() => void) | void
     onRemoteCommand?: (handler: (newValue: unknown) => void) => (() => void) | void
     addPageExitListener?: (fn: () => void) => (() => void) | void
+    addPageLifecycleListener?: (handlers: PageLifecycleHandlers) => (() => void) | void
 }
 
 class RoomPresence extends BaseModule {
@@ -171,7 +171,7 @@ class RoomPresence extends BaseModule {
     private tabId: string
     private subscribeRemoteChange: (handler: (newValue: unknown) => void) => (() => void) | void
     private subscribeRemoteCommand: (handler: (newValue: unknown) => void) => (() => void) | void
-    private addPageExitListener: (fn: () => void) => (() => void) | void
+    private bindPageLifecycle: (handlers: PageLifecycleHandlers) => (() => void) | void
 
     private stopRoomWatcher: WatchStopHandle | null = null
     private stopStatusWatcher: WatchStopHandle | null = null
@@ -210,24 +210,18 @@ class RoomPresence extends BaseModule {
         this.ttl = deps.ttl ?? ROOM_PRESENCE_TTL
         this.commandTtl = deps.commandTtl ?? ROOM_CONTROL_COMMAND_TTL
         this.now = deps.now ?? (() => Date.now())
-        this.tabId = deps.tabId ?? createUniqueId('tab')
+        this.tabId = deps.tabId ?? createTabId('tab')
         this.subscribeRemoteChange =
-            deps.onRemoteChange ?? ((handler) => presenceChannel.subscribeRemote(handler))
+            deps.onRemoteChange ??
+            ((handler) => subscribeRemoteGmKey(ROOM_PRESENCE_STORAGE_KEY, handler))
         this.subscribeRemoteCommand =
-            deps.onRemoteCommand ?? ((handler) => commandChannel.subscribeRemote(handler))
-        this.addPageExitListener =
-            deps.addPageExitListener ??
-            ((fn) => {
-                const events = ['beforeunload', 'pagehide', 'unload'] as const
-                for (const event of events) {
-                    window.addEventListener(event, fn, { once: true })
-                }
-                return () => {
-                    for (const event of events) {
-                        window.removeEventListener(event, fn)
-                    }
-                }
-            })
+            deps.onRemoteCommand ??
+            ((handler) => subscribeRemoteGmKey(ROOM_CONTROL_STORAGE_KEY, handler))
+        this.bindPageLifecycle =
+            deps.addPageLifecycleListener ??
+            (deps.addPageExitListener
+                ? ({ onExit }) => deps.addPageExitListener!(onExit)
+                : (handlers) => addPageLifecycleListener(handlers))
     }
 
     private getCurrentRoomId(): number | null {
@@ -349,7 +343,7 @@ class RoomPresence extends BaseModule {
         const now = this.now()
         const existing = this.readControlCommands()
         const command: RoomControlCommand = {
-            id: createUniqueId('cmd'),
+            id: createTabId('cmd'),
             action: 'stop',
             targetRoomId,
             senderTabId: this.tabId,
@@ -451,7 +445,7 @@ class RoomPresence extends BaseModule {
         )
     }
 
-    public dispose(): void {
+    private stopRuntime(): void {
         this.stopActiveRoomSync()
         if (this.stopRoomWatcher) {
             this.stopRoomWatcher()
@@ -465,14 +459,10 @@ class RoomPresence extends BaseModule {
             this.unsubscribeRemoteCommand()
             this.unsubscribeRemoteCommand = null
         }
-        if (this.removePageExitListener) {
-            this.removePageExitListener()
-            this.removePageExitListener = null
-        }
     }
 
-    public async run(): Promise<void> {
-        this.dispose()
+    private startRuntime(): void {
+        this.stopRuntime()
         const uiStore = this.getUiStore()
         const biliStore = this.getBiliStore()
 
@@ -509,12 +499,30 @@ class RoomPresence extends BaseModule {
             },
             { immediate: true }
         )
+    }
 
-        const removeExit = this.addPageExitListener(() => {
-            const hadActiveRoom = this.activeRoomId !== null
-            this.dispose()
-            if (hadActiveRoom) {
-                this.removeOwnPresence()
+    public dispose(): void {
+        this.stopRuntime()
+        if (this.removePageExitListener) {
+            this.removePageExitListener()
+            this.removePageExitListener = null
+        }
+    }
+
+    public async run(): Promise<void> {
+        this.dispose()
+        this.startRuntime()
+
+        const removeExit = this.bindPageLifecycle({
+            onExit: () => {
+                const hadActiveRoom = this.activeRoomId !== null
+                this.stopRuntime()
+                if (hadActiveRoom) {
+                    this.removeOwnPresence()
+                }
+            },
+            onRestore: () => {
+                this.startRuntime()
             }
         })
         if (typeof removeExit === 'function') {

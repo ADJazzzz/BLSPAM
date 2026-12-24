@@ -1,6 +1,12 @@
 import { watch, type WatchStopHandle } from 'vue'
 import { useModuleStore } from '@/stores/useModuleStore'
-import Storage, { STORAGE_KEYS } from '@/utils/storage'
+import Storage, {
+    STORAGE_KEYS,
+    addPageLifecycleListener,
+    createTabId,
+    subscribeRemoteGmKey,
+    type PageLifecycleHandlers
+} from '@/utils/storage'
 import { normalizeMinSendIntervalSec } from '@/utils/ui/intervalValidation'
 import type { ScheduledSendHandle, SendCoordinatorLike } from './spamScheduler'
 
@@ -31,6 +37,7 @@ export interface SendCoordinatorDeps {
     storage?: SendCoordinatorStorage
     onRemoteLeaseChange?: (handler: (newValue: unknown) => void) => (() => void) | void
     addPageExitListener?: (fn: () => void) => (() => void) | void
+    addPageLifecycleListener?: (handlers: PageLifecycleHandlers) => (() => void) | void
     now?: () => number
     tabId?: string
     getCrossTabJitterMs?: () => number
@@ -42,13 +49,6 @@ interface QueueEntry {
     cancelled: boolean
     resolve: (executed: boolean) => void
     reject: (error: unknown) => void
-}
-
-function createTabId(): string {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return `coord-${crypto.randomUUID()}`
-    }
-    return `coord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 export function parseSendCoordinatorLease(
@@ -80,7 +80,7 @@ export class SendCoordinator implements SendCoordinatorLike {
     private getConfig: () => SendCoordinatorConfig
     private storage: SendCoordinatorStorage
     private subscribeRemoteLease: (handler: (newValue: unknown) => void) => (() => void) | void
-    private addPageExitListener: (fn: () => void) => (() => void) | void
+    private bindPageLifecycle: (handlers: PageLifecycleHandlers) => (() => void) | void
     private now: () => number
     private tabId: string
     private getCrossTabJitterMs: () => number
@@ -108,22 +108,15 @@ export class SendCoordinator implements SendCoordinatorLike {
             set: (lease) => leaseChannel.set(lease)
         }
         this.subscribeRemoteLease =
-            deps.onRemoteLeaseChange ?? ((handler) => leaseChannel.subscribeRemote(handler))
-        this.addPageExitListener =
-            deps.addPageExitListener ??
-            ((fn) => {
-                const events = ['beforeunload', 'pagehide', 'unload'] as const
-                for (const event of events) {
-                    window.addEventListener(event, fn, { once: true })
-                }
-                return () => {
-                    for (const event of events) {
-                        window.removeEventListener(event, fn)
-                    }
-                }
-            })
+            deps.onRemoteLeaseChange ??
+            ((handler) => subscribeRemoteGmKey(SEND_COORDINATOR_STORAGE_KEY, handler))
+        this.bindPageLifecycle =
+            deps.addPageLifecycleListener ??
+            (deps.addPageExitListener
+                ? ({ onExit }) => deps.addPageExitListener!(onExit)
+                : (handlers) => addPageLifecycleListener(handlers))
         this.now = deps.now ?? (() => Date.now())
-        this.tabId = deps.tabId ?? createTabId()
+        this.tabId = deps.tabId ?? createTabId('coord')
         this.getCrossTabJitterMs =
             deps.getCrossTabJitterMs ??
             (() => CROSS_TAB_JITTER_MIN_MS + Math.floor(Math.random() * CROSS_TAB_JITTER_RANGE_MS))
@@ -322,8 +315,25 @@ export class SendCoordinator implements SendCoordinatorLike {
         }
     }
 
-    public start(): void {
-        this.dispose()
+    private stopRuntime(): void {
+        if (this.unsubscribeRemote) {
+            this.unsubscribeRemote()
+            this.unsubscribeRemote = null
+        }
+        if (this.stopConfigWatcher) {
+            this.stopConfigWatcher()
+            this.stopConfigWatcher = null
+        }
+        for (const entry of this.queue) {
+            entry.cancelled = true
+            entry.resolve(false)
+        }
+        this.queue = []
+        this.wakeWaiter()
+    }
+
+    private startRuntime(): void {
+        this.stopRuntime()
 
         const unsub = this.subscribeRemoteLease((newValue) => {
             const parsed = parseSendCoordinatorLease(newValue, this.now())
@@ -345,9 +355,19 @@ export class SendCoordinator implements SendCoordinatorLike {
                 this.wakeWaiter()
             }
         )
+    }
 
-        const removeExit = this.addPageExitListener(() => {
-            this.dispose()
+    public start(): void {
+        this.dispose()
+        this.startRuntime()
+
+        const removeExit = this.bindPageLifecycle({
+            onExit: () => {
+                this.stopRuntime()
+            },
+            onRestore: () => {
+                this.startRuntime()
+            }
         })
         if (typeof removeExit === 'function') {
             this.removePageExitListener = removeExit
@@ -355,23 +375,10 @@ export class SendCoordinator implements SendCoordinatorLike {
     }
 
     public dispose(): void {
-        if (this.unsubscribeRemote) {
-            this.unsubscribeRemote()
-            this.unsubscribeRemote = null
-        }
-        if (this.stopConfigWatcher) {
-            this.stopConfigWatcher()
-            this.stopConfigWatcher = null
-        }
+        this.stopRuntime()
         if (this.removePageExitListener) {
             this.removePageExitListener()
             this.removePageExitListener = null
         }
-        for (const entry of this.queue) {
-            entry.cancelled = true
-            entry.resolve(false)
-        }
-        this.queue = []
-        this.wakeWaiter()
     }
 }
