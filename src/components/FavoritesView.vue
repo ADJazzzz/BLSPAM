@@ -67,11 +67,17 @@ const handleTabsClose = (name: number) => {
     if (moduleStore.runningState.Favorites) {
         message.error('停车后才能删除')
     } else {
-        dialog.warning({
+        dialog.error({
             title: '删除',
             content: '确定要删除吗？',
             positiveText: '确定',
             negativeText: '再想想',
+            positiveButtonProps: {
+                round: true
+            },
+            negativeButtonProps: {
+                round: true
+            },
             onPositiveClick: () => {
                 const panel = _.find(moduleStore.moduleConfig.Favorites.favoritesTabPanels, {
                     name
@@ -393,10 +399,19 @@ const handleSendToText = () => {
                 </n-popover>
             </n-form-item>
             <n-flex justify="end" v-if="!moduleStore.runningState.Favorites">
-                <n-button round type="info" @click="handleSendToText">发送到文字独轮车</n-button>
-                <n-button round type="warning" :focusable="false" @click="handleClearAllSequence"
-                    >清除序列</n-button
+                <n-button round secondary type="info" @click="handleSendToText">
+                    发送到文字独轮车
+                </n-button>
+                <n-button
+                    round
+                    secondary
+                    type="error"
+                    :focusable="false"
+                    :disabled="enabledPanelsInOrder.length === 0"
+                    @click="handleClearAllSequence"
                 >
+                    清除序列
+                </n-button>
                 <n-button round @click="uiStore.uiConfig.isShowPanel = false">取消</n-button>
                 <n-button round type="primary" @click="handleStartSpamer">开车</n-button>
             </n-flex>
