@@ -39,6 +39,7 @@
 - 修复 `QuickSender` 直接读取 `sendCoordinator.enable` 导致注入协调器接缝在全局开关关闭时失效，以及分段快捷发送中途关闭协调器后跳过回退延时产生 0ms 连发的问题
 - 修复 `SendCoordinator` 未复用 `normalizeMinSendIntervalSec` 导致非法或过小 `minInterval`（如 `0.1`）绕过 `0.5s` 下限保护的问题，并移除 `sendCoordinator.ts` 中无消费者的重复常量与函数转导出
 - 修复快捷发送栏收起后清空再重新添加快捷项时，重挂载展开态与聊天区底部留白状态失步导致遮挡弹幕的问题（折叠态改为由 `App.vue` 通过 `v-model:collapsed` 单一受控）
+- 修复 `mountQuickSendBarSlot` 在 `.chat-history-panel` 被替换后未断开旧宿主监听并重绑新宿主观察目标，导致后续子节点被移除时快捷发送栏无法自动恢复挂载的问题
 
 ## [1.9.0](https://github.com/ADJazzzz/BLSPAM/compare/1.8.2...1.9.0) 2026-12-21
 

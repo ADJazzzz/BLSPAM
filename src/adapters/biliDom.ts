@@ -411,12 +411,45 @@ export function mountQuickSendBarSlot(onReady: (slot: HTMLElement | null) => voi
     let disposed = false
     let bodyObserver: MutationObserver | null = null
     let hostObserver: MutationObserver | null = null
+    let observedHost: HTMLElement | null = null
+    let observedParent: HTMLElement | null = null
     let pollingStarted = false
     let mountedSlot: HTMLElement | null = null
+
+    const watchHost = (host: HTMLElement) => {
+        if (disposed) return
+        const parent = host.parentElement
+        if (hostObserver && observedHost === host && observedParent === parent) return
+
+        if (!hostObserver) {
+            hostObserver = new MutationObserver(() => {
+                if (disposed) return
+                const latestHost = dq(BILI_SELECTORS.chatHistoryPanel)
+                if (
+                    latestHost instanceof HTMLElement &&
+                    (!mountedSlot ||
+                        !mountedSlot.isConnected ||
+                        mountedSlot.parentElement !== latestHost)
+                ) {
+                    attachToHost(latestHost)
+                }
+            })
+        } else {
+            hostObserver.disconnect()
+        }
+
+        hostObserver.observe(host, { childList: true, subtree: false })
+        if (parent) {
+            hostObserver.observe(parent, { childList: true, subtree: false })
+        }
+        observedHost = host
+        observedParent = parent
+    }
 
     const attachToHost = (host: HTMLElement) => {
         if (disposed) return
         ensureQuickSendHostStyles()
+        watchHost(host)
 
         const existing = host.querySelector(`:scope > #${QUICK_SEND_SLOT_ID}`)
         if (existing instanceof HTMLElement) {
@@ -437,26 +470,6 @@ export function mountQuickSendBarSlot(onReady: (slot: HTMLElement | null) => voi
         onReady(slot)
     }
 
-    const watchHost = (host: HTMLElement) => {
-        if (hostObserver || disposed) return
-        hostObserver = new MutationObserver(() => {
-            if (disposed) return
-            const latestHost = dq(BILI_SELECTORS.chatHistoryPanel)
-            if (
-                latestHost instanceof HTMLElement &&
-                (!mountedSlot ||
-                    !mountedSlot.isConnected ||
-                    mountedSlot.parentElement !== latestHost)
-            ) {
-                attachToHost(latestHost)
-            }
-        })
-        hostObserver.observe(host, { childList: true, subtree: false })
-        if (host.parentElement) {
-            hostObserver.observe(host.parentElement, { childList: true, subtree: false })
-        }
-    }
-
     const startPolling = () => {
         if (pollingStarted || disposed) return
         pollingStarted = true
@@ -464,7 +477,6 @@ export function mountQuickSendBarSlot(onReady: (slot: HTMLElement | null) => voi
         const immediateHost = dq(BILI_SELECTORS.chatHistoryPanel)
         if (immediateHost instanceof HTMLElement) {
             attachToHost(immediateHost)
-            watchHost(immediateHost)
             return
         }
 
@@ -472,7 +484,6 @@ export function mountQuickSendBarSlot(onReady: (slot: HTMLElement | null) => voi
             .then((el) => {
                 if (disposed || !(el instanceof HTMLElement)) return
                 attachToHost(el)
-                watchHost(el)
             })
             .catch(() => {})
     }
@@ -496,6 +507,8 @@ export function mountQuickSendBarSlot(onReady: (slot: HTMLElement | null) => voi
         bodyObserver = null
         hostObserver?.disconnect()
         hostObserver = null
+        observedHost = null
+        observedParent = null
         setQuickSendBarHostActive(mountedSlot, false)
         if (mountedSlot) {
             mountedSlot.remove()
