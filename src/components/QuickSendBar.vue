@@ -14,6 +14,7 @@ const SCROLL_STEP_RATIO = 0.75
 
 const props = defineProps<{
     items: ResolvedQuickSendItem[]
+    collapsed: boolean
 }>()
 
 const emit = defineEmits<{
@@ -23,7 +24,6 @@ const emit = defineEmits<{
 const quickSendStore = useQuickSendStore()
 const uiStore = useUIStore()
 
-const isCollapsed = ref(false)
 const viewportRef = ref<HTMLElement | null>(null)
 const scrollRef = ref<HTMLElement | null>(null)
 const trackRef = ref<HTMLElement | null>(null)
@@ -37,7 +37,6 @@ let activeScrollDirection: -1 | 1 | null = null
 let clearTargetTimer: number | null = null
 
 const setCollapsed = (value: boolean) => {
-    isCollapsed.value = value
     emit('update:collapsed', value)
 }
 
@@ -237,7 +236,7 @@ const handleWheelScroll = (event: WheelEvent) => {
 
 <template>
     <div v-if="props.items.length > 0" class="quick-send-chat-root" :style="themeVars">
-        <div v-if="isCollapsed" class="quick-send-chat-collapsed">
+        <div v-if="props.collapsed" class="quick-send-chat-collapsed">
             <n-button
                 size="tiny"
                 round

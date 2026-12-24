@@ -115,8 +115,8 @@ GM_addStyle('body { font-size: 12px }')
                 </Teleport>
                 <Teleport v-if="quickSendSlot && showChatQuickSendBar" :to="quickSendSlot">
                     <QuickSendBar
+                        v-model:collapsed="isQuickSendCollapsed"
                         :items="quickSendItems"
-                        @update:collapsed="(val) => (isQuickSendCollapsed = val)"
                     />
                 </Teleport>
                 <n-modal v-model:show="uiStore.uiConfig.isShowPanel" style="max-width: 1200px">
