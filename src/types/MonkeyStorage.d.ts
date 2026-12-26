@@ -35,6 +35,9 @@ interface modulesConfig {
             enable: boolean
             saveSpamerStatusList: saveSpamerStatusListItem[]
         }
+        autoStopOnOffline: {
+            enable: boolean
+        }
         sendCoordinator: {
             enable: boolean
             minInterval: number

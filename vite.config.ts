@@ -30,7 +30,10 @@ export default defineConfig({
                 updateURL:
                     'https://github.com/ADJazzzz/BLSPAM/releases/latest/download/bilibili-live-spamer.min.user.js',
                 match: ['*://live.bilibili.com/*'],
-                'run-at': 'document-end',
+                'run-at': 'document-start',
+                require: [
+                    'https://cdn.jsdelivr.net/gh/google/brotli@5692e422da6af1e991f9182345d58df87866bc5e/js/decode.js'
+                ],
                 connect: [
                     'api.bilibili.com',
                     'api.live.bilibili.com',

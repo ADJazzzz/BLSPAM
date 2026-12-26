@@ -124,6 +124,13 @@ export const createBiliAPI = (getCsrfToken: GetCsrfToken): BiliAPIMethods => {
                 `https://api.live.bilibili.com/live_user/v1/Master/info?uid=${uid}`
             )
             return res.data
+        },
+        getRoomInfo: async (room_id) => {
+            const res = await http.get<BiliAPIResponse.GetRoomInfo.Response>(
+                `https://api.live.bilibili.com/room/v1/Room/get_info?room_id=${room_id}`,
+                { timeout: 10000 }
+            )
+            return res.data
         }
     }
 }
