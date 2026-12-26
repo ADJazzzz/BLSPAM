@@ -54,6 +54,9 @@ export default {
                 enable: false,
                 saveSpamerStatusList: []
             },
+            autoStopOnOffline: {
+                enable: false
+            },
             sendCoordinator: {
                 enable: true,
                 minInterval: 2

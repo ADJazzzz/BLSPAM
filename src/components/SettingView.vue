@@ -67,6 +67,12 @@ const handleDanmakuModeChange = () => {
                 {{ entry.modules.map((m) => moduleStore.getSpamerModeLabel(m)).join('、') }}
             </n-button>
         </n-flex>
+        <n-flex align="center"
+            ><n-switch
+                v-model:value="
+                    moduleStore.moduleConfig.setting.autoStopOnOffline.enable
+                " />下播时自动停车<InfoDialog id="SettingView.autoStopOnOffline"
+        /></n-flex>
         <n-flex align="center" :wrap="true"
             ><n-switch
                 v-model:value="moduleStore.moduleConfig.setting.sendCoordinator.enable"

@@ -43,6 +43,7 @@ interface BiliAPIMethods {
     getInfoByUser: (room_id: number) => Promise<BiliAPIResponse.GetInfoByUser.Response>
     nav: () => Promise<BiliAPIResponse.Nav.Response>
     masterInfo: (uid: number) => Promise<BiliAPIResponse.MasterInfo.Response>
+    getRoomInfo: (room_id: number) => Promise<BiliAPIResponse.GetRoomInfo.Response>
 }
 
 export { BiliAPIMethods }

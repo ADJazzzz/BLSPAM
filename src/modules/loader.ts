@@ -121,9 +121,16 @@ async function loadFunctionModules(logger: Logger): Promise<void> {
         'Danmaku_DanmakuModules',
         (name) => new functionModules.Danmaku_DanmakuModules(name)
     )
+    const autoStopOnOffline = getOrCreateModule(
+        'Setting_AutoStopOnOffline',
+        (name) => new functionModules.Setting_AutoStopOnOffline(name)
+    )
     const saveSpamerStatus = getOrCreateModule(
         'Setting_SaveSpamerStatus',
-        (name) => new functionModules.Setting_SaveSpamerStatus(name)
+        (name) =>
+            new functionModules.Setting_SaveSpamerStatus(name, {
+                checkRoomLiveStatus: (roomId) => autoStopOnOffline.checkRoomLiveStatus(roomId)
+            })
     )
     const autoCheckUpdate = getOrCreateModule(
         'Setting_AutoCheckUpdate',
@@ -135,7 +142,8 @@ async function loadFunctionModules(logger: Logger): Promise<void> {
         Promise.resolve(textSpamer.run()),
         Promise.resolve(favoritesSpamer.run()),
         Promise.resolve(emotionSpamer.run()),
-        Promise.resolve(danmakuModules.run())
+        Promise.resolve(danmakuModules.run()),
+        Promise.resolve(autoStopOnOffline.run())
     ])
 
     // 阶段 2：控制器就绪后立即执行状态恢复

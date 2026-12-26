@@ -1,5 +1,9 @@
 ## NEXT_VERSION
 
+### 新增
+
+- 新增「下播时自动停车」功能（默认关闭）[(#70)](https://github.com/ADJazzzz/BLSPAM/issues/70)
+
 ## [2.0.1](https://github.com/ADJazzzz/BLSPAM/compare/2.0.0...2.0.1) 2026-12-26
 
 ### 新增
