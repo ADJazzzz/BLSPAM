@@ -9,20 +9,18 @@ import {
     type BiliWsStateListener
 } from '@/adapters/biliDanmakuWs'
 import { biliApi } from '@/modules/biliApi'
+import {
+    AUTO_STOP_NOTIFICATION_TITLE,
+    fetchRoomLiveStatus,
+    getOfflineStatusLabel,
+    isRoomLive,
+    type LiveStatus
+} from '@/modules/liveStatus'
 import { normalizePositiveId, useBiliStore } from '@/stores/useBiliStore'
 import type { BiliAPIMethods } from '@/types'
-import type Logger from '@/utils/logger'
 import { addPageLifecycleListener, type PageLifecycleHandlers } from '@/utils/storage'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-
-export type LiveStatus = 0 | 1 | 2
-
-export const LIVE_STATUS = {
-    OFFLINE: 0,
-    LIVE: 1,
-    ROUND: 2
-} as const
 
 export const OFFLINE_POLL_INTERVAL_MS = 15000
 export const WS_FALLBACK_POLL_INTERVAL_MS = 60000
@@ -31,56 +29,10 @@ export const MAX_ERROR_BACKOFF_MS = 60000
 const RESTORE_LIVE_CACHE_TTL_MS = 10000
 const LIVE_VERIFY_RETRY_DELAY_MS = 300
 
-export function parseLiveStatus(value: unknown): LiveStatus | null {
-    if (
-        value === LIVE_STATUS.OFFLINE ||
-        value === LIVE_STATUS.LIVE ||
-        value === LIVE_STATUS.ROUND
-    ) {
-        return value
-    }
-    return null
-}
-
-export function isRoomLive(status: LiveStatus): boolean {
-    return status === LIVE_STATUS.LIVE
-}
-
-export function isRoomOffline(status: LiveStatus): boolean {
-    return status === LIVE_STATUS.OFFLINE || status === LIVE_STATUS.ROUND
-}
-
-export function getOfflineStatusLabel(status: LiveStatus): string {
-    return status === LIVE_STATUS.ROUND ? '轮播中' : '未开播'
-}
-
 export function formatClockTime(timestamp: number): string {
     const date = new Date(timestamp)
     const pad = (n: number) => String(n).padStart(2, '0')
     return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
-}
-
-export async function fetchRoomLiveStatus(
-    api: Pick<BiliAPIMethods, 'getRoomInfo'>,
-    roomId: number,
-    logger: Logger
-): Promise<LiveStatus | null> {
-    try {
-        const response = await api.getRoomInfo(roomId)
-        if (response.code !== 0) {
-            logger.warn(`获取房间 ${roomId} 直播状态失败 (code=${response.code})`, response.message)
-            return null
-        }
-        const status = parseLiveStatus(response.data?.live_status)
-        if (status === null) {
-            logger.warn(`房间 ${roomId} 返回了未知的直播状态`, response.data?.live_status)
-            return null
-        }
-        return status
-    } catch (error) {
-        logger.warn(`获取房间 ${roomId} 直播状态出错`, error)
-        return null
-    }
 }
 
 export type MonitorPhase =
@@ -320,14 +272,17 @@ class AutoStopOnOffline extends BaseModule {
         return this.moduleStore.moduleConfig.setting.autoStopOnOffline
     }
 
+    public isEnabled(): boolean {
+        return this.config.enable
+    }
+
     public async checkRoomLiveStatus(roomId: number): Promise<LiveStatus | null> {
-        const status = await fetchRoomLiveStatus(this.api, roomId, this.logger)
-        if (status === LIVE_STATUS.LIVE) {
-            this.recentLiveObservation = { roomId, observedAt: this.now() }
-        } else if (status !== null && this.recentLiveObservation?.roomId === roomId) {
-            this.recentLiveObservation = null
-        }
-        return status
+        return fetchRoomLiveStatus(this.api, roomId, this.logger)
+    }
+
+    public primeLiveObservation(roomId: number, observedAt: number = this.now()): void {
+        if (!this.config.enable || this.activeRoomId === roomId) return
+        this.recentLiveObservation = { roomId, observedAt }
     }
 
     private getActivePollIntervalMs(): number {
@@ -535,7 +490,7 @@ class AutoStopOnOffline extends BaseModule {
         const message = `检测到「${uname}」直播间已下播（${statusLabel}），已自动停止：${stoppedLabels}`
         this.logger.log(message)
         this.notify().info({
-            title: '下播自动停车',
+            title: AUTO_STOP_NOTIFICATION_TITLE,
             content: message,
             meta: formatClockTime(this.now()),
             closable: true

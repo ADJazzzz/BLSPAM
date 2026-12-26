@@ -1,22 +1,27 @@
 import { watch, type WatchStopHandle } from 'vue'
 import type { NotificationApi } from 'naive-ui'
 import { biliApi } from '@/modules/biliApi'
+import {
+    AUTO_STOP_NOTIFICATION_TITLE,
+    fetchRoomLiveStatus,
+    getOfflineStatusLabel,
+    isRoomLive,
+    isRoomOffline,
+    type LiveStatus
+} from '@/modules/liveStatus'
 import { useBiliStore } from '@/stores/useBiliStore'
 import { SPAMER_MODES } from '@/stores/useModuleStore'
 import { useDiscreteAPI } from '@/utils/ui/discreteApi'
 import BaseModule, { type BaseModuleDeps } from '../BaseModule'
-import {
-    fetchRoomLiveStatus,
-    getOfflineStatusLabel,
-    isRoomOffline,
-    type LiveStatus
-} from './autoStopOnOffline'
 
 export interface SaveSpamerStatusDeps extends BaseModuleDeps {
     getRoomId?: () => number | undefined
     getUname?: () => string | undefined
     notify?: () => Pick<NotificationApi, 'create' | 'info'>
+    shouldCheckOfflineBeforeRestore?: () => boolean
     checkRoomLiveStatus?: (roomId: number) => Promise<LiveStatus | null>
+    onRestoreLiveConfirmed?: (roomId: number, observedAt: number) => void
+    now?: () => number
 }
 
 class SaveSpamerStatus extends BaseModule {
@@ -24,7 +29,10 @@ class SaveSpamerStatus extends BaseModule {
     private getRoomId: () => number | undefined
     private getUname: () => string | undefined
     private notify: () => Pick<NotificationApi, 'create' | 'info'>
+    private shouldCheckOfflineBeforeRestore: () => boolean
     private checkRoomLiveStatus: (roomId: number) => Promise<LiveStatus | null>
+    private onRestoreLiveConfirmed?: (roomId: number, observedAt: number) => void
+    private now: () => number
     private stopRunningStateWatcher: WatchStopHandle | null = null
     private stopEnableWatcher: WatchStopHandle | null = null
     private runGeneration = 0
@@ -34,9 +42,14 @@ class SaveSpamerStatus extends BaseModule {
         this.getRoomId = deps.getRoomId ?? (() => useBiliStore().currentRoomId ?? undefined)
         this.getUname = deps.getUname ?? (() => useBiliStore().masterInfo?.info?.uname)
         this.notify = deps.notify ?? (() => useDiscreteAPI(['notification']).notification)
+        this.shouldCheckOfflineBeforeRestore =
+            deps.shouldCheckOfflineBeforeRestore ??
+            (() => this.moduleStore.moduleConfig.setting.autoStopOnOffline.enable)
         this.checkRoomLiveStatus =
             deps.checkRoomLiveStatus ??
             ((roomId) => fetchRoomLiveStatus(biliApi, roomId, this.logger))
+        this.onRestoreLiveConfirmed = deps.onRestoreLiveConfirmed
+        this.now = deps.now ?? (() => Date.now())
     }
 
     private bindLifecycleWatchers(): void {
@@ -122,41 +135,42 @@ class SaveSpamerStatus extends BaseModule {
             return
         }
 
-        if (this.moduleStore.moduleConfig.setting.autoStopOnOffline.enable) {
+        let observedLiveAt: number | null = null
+        if (this.shouldCheckOfflineBeforeRestore()) {
             const liveStatus = await this.checkRoomLiveStatus(currentRoomId)
             if (currentRun !== this.runGeneration || !this.config.enable) return
 
-            if (
-                this.moduleStore.moduleConfig.setting.autoStopOnOffline.enable &&
-                liveStatus !== null &&
-                isRoomOffline(liveStatus)
-            ) {
-                const uname = this.getUname() ?? initialSavedEntry?.uname ?? '未知用户'
-                const statusLabel = getOfflineStatusLabel(liveStatus)
-                for (const mode of initialModules) {
-                    if (!this.moduleStore.runningState[mode]) {
-                        this.moduleStore.updateSaveSpamerStatusList(
-                            currentRoomId,
-                            mode,
-                            false,
-                            uname
-                        )
+            if (this.shouldCheckOfflineBeforeRestore()) {
+                if (liveStatus !== null && isRoomOffline(liveStatus)) {
+                    const uname = this.getUname() ?? initialSavedEntry?.uname ?? '未知用户'
+                    const statusLabel = getOfflineStatusLabel(liveStatus)
+                    for (const mode of initialModules) {
+                        if (!this.moduleStore.runningState[mode]) {
+                            this.moduleStore.updateSaveSpamerStatusList(
+                                currentRoomId,
+                                mode,
+                                false,
+                                uname
+                            )
+                        }
                     }
+                    this.logger.log(
+                        `房间 ${currentRoomId} 当前为${statusLabel}，已取消恢复独轮车状态并清理保持记录`
+                    )
+                    this.notify().info({
+                        title: AUTO_STOP_NOTIFICATION_TITLE,
+                        content: `检测到「${uname}」直播间当前${statusLabel}，已取消恢复独轮车状态`,
+                        closable: true,
+                        duration: 6e3
+                    })
+                    return
                 }
-                this.logger.log(
-                    `房间 ${currentRoomId} 当前为${statusLabel}，已取消恢复独轮车状态并清理保持记录`
-                )
-                this.notify().info({
-                    title: '下播自动停车',
-                    content: `检测到「${uname}」直播间当前${statusLabel}，已取消恢复独轮车状态`,
-                    closable: true,
-                    duration: 6e3
-                })
-                return
-            }
 
-            if (liveStatus === null) {
-                this.logger.warn(`房间 ${currentRoomId} 直播状态检测失败，将继续恢复独轮车状态`)
+                if (liveStatus === null) {
+                    this.logger.warn(`房间 ${currentRoomId} 直播状态检测失败，将继续恢复独轮车状态`)
+                } else if (isRoomLive(liveStatus)) {
+                    observedLiveAt = this.now()
+                }
             }
         }
 
@@ -176,8 +190,13 @@ class SaveSpamerStatus extends BaseModule {
 
         const uname = savedEntry?.uname ?? '未知用户'
 
-        for (const module of modulesToRestore) {
+        const startedModes = modulesToRestore.filter((module) => {
             this.moduleStore.startSpamer(module)
+            return this.moduleStore.runningState[module]
+        })
+
+        if (observedLiveAt !== null && startedModes.length > 0) {
+            this.onRestoreLiveConfirmed?.(currentRoomId, observedLiveAt)
         }
 
         const notification = this.notify()
