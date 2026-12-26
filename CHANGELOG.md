@@ -10,6 +10,7 @@
 - 抽离房间号归一化与弹幕 WebSocket 协议解析纯工具模块，解除适配层对状态层的反向依赖
 - 为「下播时自动停车」补充页面可见性判定注入接缝（`isPageVisible`），便于隔离测试可见性切换逻辑
 - 移除 `loader.ts` 对 `autoStopOnOffline.checkRoomLiveStatus` 的冗余透传，由「保持独轮车开关状态」直接调用默认直播状态查询以修正日志归属
+- 抽离下播自动停车纯状态机模块（`autoStopStateMachine.ts`），便于无宿主依赖独立单测
 
 ### 修复
 
