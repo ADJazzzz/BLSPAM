@@ -46,8 +46,10 @@ export function createBiliDanmakuWsHook(
     const eventListeners = new Set<BiliWsLiveStatusListener>()
     const stateListeners = new Set<BiliWsStateListener>()
     const openSockets = new Set<WebSocket>()
-    const hookedSockets = new WeakSet<WebSocket>()
+    const socketCleanups = new Map<WebSocket, () => void>()
+    let hookedSockets = new WeakSet<WebSocket>()
 
+    let lifecycleGeneration = 0
     let installed = false
     let brotliDegraded = false
     let loggedBrotliWarning = false
@@ -97,7 +99,17 @@ export function createBiliDanmakuWsHook(
         if (hookedSockets.has(ws)) return
         hookedSockets.add(ws)
 
+        const generation = lifecycleGeneration
+
+        const detach = () => {
+            ws.removeEventListener('open', markOpen)
+            ws.removeEventListener('close', markClosed)
+            ws.removeEventListener('message', handleMessage)
+            socketCleanups.delete(ws)
+        }
+
         const markOpen = () => {
+            if (generation !== lifecycleGeneration) return
             if (!openSockets.has(ws)) {
                 openSockets.add(ws)
                 notifyStateIfChanged()
@@ -105,20 +117,16 @@ export function createBiliDanmakuWsHook(
         }
 
         const markClosed = () => {
+            detach()
+            if (generation !== lifecycleGeneration) return
             if (openSockets.delete(ws)) {
                 notifyStateIfChanged()
             }
         }
 
-        if (ws.readyState === 1) {
-            markOpen()
-        }
-
-        ws.addEventListener('open', markOpen)
-        ws.addEventListener('close', markClosed)
-        ws.addEventListener('message', (event: MessageEvent) => {
+        const handleMessage = (event: MessageEvent) => {
             // 无活跃订阅者时完全跳过解包，保持零开销
-            if (eventListeners.size === 0) return
+            if (generation !== lifecycleGeneration || eventListeners.size === 0) return
             const payload = event.data
             if (
                 !(payload instanceof ArrayBuffer) &&
@@ -130,18 +138,38 @@ export function createBiliDanmakuWsHook(
             void decodeBiliDanmakuFrame(payload, {
                 getGlobalBrotliDecoder: getHostBrotliDecoder,
                 ...decodeOptions,
-                onBrotliUnavailable: markBrotliUnavailable
+                onBrotliUnavailable: () => {
+                    if (generation !== lifecycleGeneration) return
+                    markBrotliUnavailable()
+                }
             })
                 .then((events) => {
-                    if (eventListeners.size === 0 || events.length === 0) return
+                    if (
+                        generation !== lifecycleGeneration ||
+                        eventListeners.size === 0 ||
+                        events.length === 0
+                    ) {
+                        return
+                    }
                     for (const liveEvent of events) {
                         emitEvent(liveEvent)
                     }
                 })
                 .catch((error) => {
+                    if (generation !== lifecycleGeneration) return
                     logger.warn('解析直播间 WebSocket 数据包失败', error)
                 })
-        })
+        }
+
+        if (ws.readyState === 1) {
+            markOpen()
+            if (generation !== lifecycleGeneration) return
+        }
+
+        socketCleanups.set(ws, detach)
+        ws.addEventListener('open', markOpen)
+        ws.addEventListener('close', markClosed)
+        ws.addEventListener('message', handleMessage)
     }
 
     const install = (targetWindow: { WebSocket?: typeof WebSocket } = unsafeWindow): boolean => {
@@ -181,6 +209,12 @@ export function createBiliDanmakuWsHook(
     }
 
     const dispose = (): void => {
+        lifecycleGeneration += 1
+        for (const detach of [...socketCleanups.values()]) {
+            detach()
+        }
+        socketCleanups.clear()
+        hookedSockets = new WeakSet<WebSocket>()
         eventListeners.clear()
         stateListeners.clear()
         openSockets.clear()
