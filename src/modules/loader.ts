@@ -130,7 +130,6 @@ async function loadFunctionModules(logger: Logger): Promise<void> {
         (name) =>
             new functionModules.Setting_SaveSpamerStatus(name, {
                 shouldCheckOfflineBeforeRestore: () => autoStopOnOffline.isEnabled(),
-                checkRoomLiveStatus: (roomId) => autoStopOnOffline.checkRoomLiveStatus(roomId),
                 onRestoreLiveConfirmed: (roomId, observedAt) =>
                     autoStopOnOffline.primeLiveObservation(roomId, observedAt)
             })

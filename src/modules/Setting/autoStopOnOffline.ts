@@ -288,10 +288,6 @@ class AutoStopOnOffline extends BaseModule {
         return this.config.enable
     }
 
-    public async checkRoomLiveStatus(roomId: number): Promise<LiveStatus | null> {
-        return fetchRoomLiveStatus(this.api, roomId, this.logger)
-    }
-
     public primeLiveObservation(roomId: number, observedAt: number = this.now()): void {
         if (!this.config.enable || this.activeRoomId === roomId) return
         this.recentLiveObservation = { roomId, observedAt }
