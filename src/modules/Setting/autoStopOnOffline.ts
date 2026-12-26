@@ -202,6 +202,7 @@ export interface AutoStopOnOfflineDeps extends BaseModuleDeps {
     now?: () => number
     addPageLifecycleListener?: (handlers: PageLifecycleHandlers) => (() => void) | void
     addVisibilityChangeListener?: (handler: () => void) => (() => void) | void
+    isPageVisible?: () => boolean
     subscribeWsEvent?: (listener: BiliWsLiveStatusListener) => () => void
     subscribeWsState?: (listener: BiliWsStateListener) => () => void
     isWsActive?: () => boolean
@@ -227,6 +228,7 @@ class AutoStopOnOffline extends BaseModule {
     private now: () => number
     private bindPageLifecycle: (handlers: PageLifecycleHandlers) => (() => void) | void
     private bindVisibilityChange: (handler: () => void) => (() => void) | void
+    private isPageVisible: () => boolean
     private subscribeWsEvent: (listener: BiliWsLiveStatusListener) => () => void
     private subscribeWsState: (listener: BiliWsStateListener) => () => void
     private isWsActive: () => boolean
@@ -263,6 +265,9 @@ class AutoStopOnOffline extends BaseModule {
             deps.addPageLifecycleListener ?? ((handlers) => addPageLifecycleListener(handlers))
         this.bindVisibilityChange =
             deps.addVisibilityChangeListener ?? defaultAddVisibilityChangeListener
+        this.isPageVisible =
+            deps.isPageVisible ??
+            (() => typeof document === 'undefined' || document.visibilityState === 'visible')
         this.subscribeWsEvent = deps.subscribeWsEvent ?? subscribeBiliLiveStatusEvent
         this.subscribeWsState = deps.subscribeWsState ?? subscribeBiliDanmakuWsState
         this.isWsActive = deps.isWsActive ?? isBiliDanmakuWsActive
@@ -543,7 +548,7 @@ class AutoStopOnOffline extends BaseModule {
     }
 
     private handleVisibilityChange = (): void => {
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        if (!this.isPageVisible()) {
             return
         }
         if (this.activeRoomId === null || this.isChecking) return
