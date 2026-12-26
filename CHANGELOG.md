@@ -4,6 +4,10 @@
 
 - 新增「下播时自动停车」功能（默认关闭）[(#70)](https://github.com/ADJazzzz/BLSPAM/issues/70)
 
+### 修复
+
+- 修复「下播时自动停车」在下播二次确认期间收到 WebSocket 开播信号仍可能误停，以及等待开播期间请求失败后未及时重试校验的问题
+
 ## [2.0.1](https://github.com/ADJazzzz/BLSPAM/compare/2.0.0...2.0.1) 2026-12-26
 
 ### 新增
