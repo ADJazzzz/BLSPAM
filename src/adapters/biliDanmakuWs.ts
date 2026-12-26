@@ -177,16 +177,20 @@ export function createBiliDanmakuWsHook(
         const OrigWebSocket = targetWindow?.WebSocket
         if (typeof OrigWebSocket !== 'function') return false
 
+        const installGeneration = lifecycleGeneration
+
         const proxy = new Proxy(OrigWebSocket, {
             construct(target, args, newTarget) {
                 const ws = Reflect.construct(target, args, newTarget) as WebSocket
                 try {
-                    const url = args[0]
-                    if (
-                        (typeof url === 'string' || url instanceof URL) &&
-                        isBiliDanmakuWsUrl(url)
-                    ) {
-                        attachPassiveListener(ws)
+                    if (installed && installGeneration === lifecycleGeneration) {
+                        const url = args[0]
+                        if (
+                            (typeof url === 'string' || url instanceof URL) &&
+                            isBiliDanmakuWsUrl(url)
+                        ) {
+                            attachPassiveListener(ws)
+                        }
                     }
                 } catch {
                     // 绝不干扰宿主页面建立 WebSocket 连接
