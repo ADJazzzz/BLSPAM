@@ -1,5 +1,11 @@
 ## NEXT_VERSION
 
+## [2.0.1](https://github.com/ADJazzzz/BLSPAM/compare/2.0.0...2.0.1) 2026-12-26
+
+### 新增
+
+- 弹幕+1「菜单模式」新增大表情弹幕支持（啥时候B站在表情弹幕加菜单了🤔）
+
 ## [2.0.0](https://github.com/ADJazzzz/BLSPAM/compare/1.9.0...2.0.0) 2026-12-24
 
 ### 新增
