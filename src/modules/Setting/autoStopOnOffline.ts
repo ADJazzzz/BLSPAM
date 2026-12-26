@@ -81,6 +81,13 @@ export function shouldTriggerLiveVerify(phase: MonitorPhase): boolean {
     return phase.kind !== 'live'
 }
 
+export function markLiveVerifyRequested(state: MonitorState): MonitorState {
+    if (!shouldTriggerLiveVerify(state.phase) || state.pendingLiveVerify) {
+        return state
+    }
+    return { ...state, pendingLiveVerify: true }
+}
+
 function computeErrorBackoffMs(nextIntervalMs: number, consecutiveErrors: number): number {
     return Math.min(
         nextIntervalMs * Math.pow(2, Math.min(Math.max(consecutiveErrors - 1, 0), 2)),
@@ -117,7 +124,7 @@ export function resolvePollTransition(params: {
         }
     }
 
-    // 优先消费在途请求期间到达的 WS LIVE 信号，避免误停或进入长退避
+    // 优先消费已标记的 WS LIVE 信号，避免因 HTTP 缓存延迟误停或进入长退避
     if (state.pendingLiveVerify) {
         const isError = liveStatus === null
         const nextPhase: MonitorPhase =
@@ -459,9 +466,8 @@ class AutoStopOnOffline extends BaseModule {
         if (event.cmd === 'LIVE') {
             if (shouldTriggerLiveVerify(this.monitorState.phase)) {
                 this.logger.log(`收到 WebSocket LIVE 信号，立即校验房间 ${roomId} 直播状态`)
-                if (this.isChecking) {
-                    this.monitorState = { ...this.monitorState, pendingLiveVerify: true }
-                } else {
+                this.monitorState = markLiveVerifyRequested(this.monitorState)
+                if (!this.isChecking) {
                     this.clearPollTimer()
                     void this.pollOnce(this.monitorGeneration, roomId)
                 }
